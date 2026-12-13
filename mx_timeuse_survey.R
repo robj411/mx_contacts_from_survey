@@ -16,7 +16,7 @@ tableages <- enut[, .(N = sum(FAC_PER, na.rm = TRUE)),by = .(age, agegroup)]
 tableages[, ageweight := N / sum(N), by = agegroup]
 setorder(tableages, age)
 ageweights = tableages$ageweight
-agegroupalloc = floor(c(enut_min_age:enut_max_age)/5)+1
+agegroupalloc = ceiling(c(enut_min_age:enut_max_age)/5)
 
 ## model national ratio ########################
 
