@@ -126,17 +126,18 @@ trimdata[, tripstarttime:=as.numeric(seconds(tohour(P5_9_1) + tominute(P5_9_2)))
 trimdata[, tripendtime:=as.numeric(seconds(tohour(P5_10_1) + tominute(P5_10_2)))/60/60]
 
 ## identify starts and ends of days
+setorder(trimdata, ID_SOC, P5_3, N_VIA)
+trimdata[, nextid := shift(rowid, type = 'lead'), by = .(ID_SOC, P5_3)]
 trimdata[,tripnumber:=1:length(N_VIA),by=.(ID_SOC,P5_3)]
 trimdata[,daystrips:=max(tripnumber),by=.(ID_SOC,P5_3)]
 trimdata[,startday:=tripnumber==1,by=tripnumber]
-trimdata[,endday:=tripnumber==daystrips & tripstarttime < tripendtime,by=.(tripnumber, daystrips, tripstarttime, tripendtime)]
+trimdata[,endday:=tripnumber==daystrips,by=.(tripnumber, daystrips)]
 
 paste0(nrow(subset(trimdata,endday==T)),' trips are the last trip of the day')
 paste0('Of those, ', nrow(subset(trimdata,endday==T&destination!='Home')),' are not to the home')
 paste0(nrow(subset(trimdata,startday==T&origin!='Home')),' of the first trips of the day do not start in the home')
 paste0(nrow(subset(trimdata,startday==T&origin!='Home'&destination=='Home')),' of those are to the home')
 
-trimdata[,nextid:=rowid+1]
 trimdata[,starttime:=tripendtime]
 trimdata[endday==F, endtime:=trimdata$tripstarttime[nextid]]
 trimdata[endday==T, endtime:=as.numeric(seconds(tohour(23) + tominute(59)))/60/60]
@@ -454,8 +455,11 @@ transdata1[endtime>24,endtime:=firstendtime, by=ID_VIA]
 transdata2 = subset(transdata1,anypt&starttime<24)
 ##!! manual fixes: missing stage 1
 transdata2[ID_VIA%in%c(160452,160454)&P5_14=='05', P5_16:='01']
-transdata2[,stageid:=base::order(factonum(P5_16)),by=ID_VIA]
-setorder(transdata2, ID_VIA, stageid)
+transdata2[, stage_number := factonum(P5_16)]
+setorder(transdata2, ID_VIA, stage_number)
+transdata2[, stageid := seq_len(.N), by = ID_VIA]
+# transdata2[,stageid:=base::order(factonum(P5_16)),by=ID_VIA]
+# setorder(transdata2, ID_VIA, stageid)
 
 ## fill missing via walking
 transdata2[,nstages:=.N,by=ID_VIA]
@@ -472,8 +476,10 @@ while(sum(transdata2$toreplace)>0){
 }
 
 transdata2[,newend:=starttime + cumsum(hr+mn/60)/60,by=ID_VIA]
-transdata2[,newstart:=newend[pmax(stageid-1,1)],by=ID_VIA]
-transdata2[stageid==1,newstart:=starttime,by=ID_VIA]
+# transdata2[,newstart:=newend[pmax(stageid-1,1)],by=ID_VIA]
+# transdata2[stageid==1,newstart:=starttime,by=ID_VIA]
+transdata2[, newstart := shift(newend), by = ID_VIA]
+transdata2[stageid == 1, newstart := starttime]
 subset(transdata2,newend>24&endtime-starttime>1)
 subset(transdata2,ID_VIA==531343)
 subset(transdata2,ID_VIA==259)
