@@ -16,7 +16,8 @@ cendata = copy(subset(mxcensus, !ID_VIV%in%subset(mxcensus,EDAD==999)$ID_VIV & C
 maxage = ceiling(max(cendata$EDAD)/5)*5
 cendata[,agegroup:=as.character(cut(EDAD, c(seq(0,maxage,by=5),max(cendata$EDAD)),include.lowest=T)),by=EDAD]
 # summarise age distribution by group
-popsizes = cendata[,.N,by=agegroup]
+popsizes = cendata[,.(.N,min(EDAD)),by=agegroup]
+setorder(popsizes, V2)
 saveRDS(popsizes,'cenpopsizes.Rds')
 setorder(cendata,EDAD)
 

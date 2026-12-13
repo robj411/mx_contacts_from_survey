@@ -12,11 +12,15 @@ timeratios = readRDS('timeratios.Rds')
 setnames(timeratios,'value','localeweight')
 hh = readRDS('hhcontacts.Rds')
 popsizes = readRDS('cenpopsizes.Rds')
+ages_to_keep = popsizes$agegroup[popsizes$V2<=80]
+ages_to_group = popsizes$agegroup[popsizes$V2>80]
 
-infantsratio <- childrenratio <- subset(timeratios,agegroup=='(10,15]')
-infantsratio[,agegroup := '[0,5]']
-childrenratio[,agegroup := '(5,10]']
-extraratio = rbind(timeratios, infantsratio, childrenratio)
+youngest <- timeratios[agegroup == "(10,15]"]
+infantsratio  <- copy(youngest)
+childrenratio <- copy(youngest)
+infantsratio[, agegroup := "[0,5]"]
+childrenratio[, agegroup := "(5,10]"]
+extraratio <- rbind(timeratios, infantsratio, childrenratio)
 
 infantsoverlap = subset(overlap,locale=='School'&Who=='(5,10]'&Who==Whom)
 infantsoverlap[,Who := '[0,5]']
@@ -26,7 +30,7 @@ alloverlap = rbind(overlap, ptoverlap, infantsoverlap)
 
 alloverlap[Who=='(95,97]',Who:='(95,100]']
 alloverlap[Whom=='(95,97]',Whom:='(95,100]']
-newagelabels = c(popsizes$agegroup[1:16], '(80,119]')
+newagelabels = c(ages_to_keep, '(80,119]')
 
 localemap = c(`Transport hub`='Commuting',
               `School`=NA,
@@ -76,18 +80,18 @@ for(i in 1:5000){
   alloverlap[,lweight:=localeweight[locale],by=locale]
   summed = alloverlap[,sum(value*whoweight*whomweight*lweight),by=.(Who,Whom)]
   summed[,newwhom:=Whom]
-  summed[Whom%in%popsizes$agegroup[17:nrow(popsizes)],newwhom:='(80,119]']
+  summed[Whom%in%ages_to_group,newwhom:='(80,119]']
   newsum = summed[,sum(V1),by=.(Who,newwhom)]
   newsum[,newwho:=Who]
   newsum[popsizes,on=c('Who'='agegroup'),'N':=i.N]
-  newsum[Who%in%popsizes$agegroup[17:nrow(popsizes)],newwho:='(80,119]']
-  newsum[,totalN:=sum(N),by=.(newwho,newwhom)]
-  mat = newsum[,sum(N*V1)/totalN,by=.(newwho,newwhom)]
-  setnames(mat,c('newwho','newwhom','V1'),c('Who','Whom','value'))
+  newsum[Who%in%ages_to_group,newwho:='(80,119]']
+  mat <- newsum[, .(value = sum(N * V1) / sum(N)),    by = .(newwho, newwhom)  ]
+  setnames(mat,c('newwho','newwhom'),c('Who','Whom'))
 
   # join to household via weight
-  hh$value = hhweight*hh$value
-  contactmatrix[[i]] = rbind(mat, hh)[,sum(value),by=.(Who,Whom)]
+  hhi <- copy(hh)
+  hhi$value = hhweight*hh$value
+  contactmatrix[[i]] = rbind(mat, hhi)[,sum(value),by=.(Who,Whom)]
 }
 
 for(i in 1:20)
