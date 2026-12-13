@@ -13,11 +13,16 @@ setnames(timeratios,'value','localeweight')
 hh = readRDS('hhcontacts.Rds')
 popsizes = readRDS('cenpopsizes.Rds')
 
-infants = subset(overlap,locale=='School'&Who=='(5,10]'&Who==Whom)
-infants[,Who := '[0,5]']
-infants[,Whom := '[0,5]']
+infantsratio <- childrenratio <- subset(timeratios,agegroup=='(10,15]')
+infantsratio[,agegroup := '[0,5]']
+childrenratio[,agegroup := '(5,10]']
+extraratio = rbind(timeratios, infantsratio, childrenratio)
+
+infantsoverlap = subset(overlap,locale=='School'&Who=='(5,10]'&Who==Whom)
+infantsoverlap[,Who := '[0,5]']
+infantsoverlap[,Whom := '[0,5]']
 ptoverlap$locale <- 'Public transport'
-alloverlap = rbind(overlap, ptoverlap, infants)
+alloverlap = rbind(overlap, ptoverlap, infantsoverlap)
 
 alloverlap[Who=='(95,97]',Who:='(95,100]']
 alloverlap[Whom=='(95,97]',Whom:='(95,100]']
@@ -62,8 +67,8 @@ for(i in 1:5000){
   hhweight = 1
   
   # scale travel by timeuse
-  alloverlap[timeratios[sample==i,],on=c('activity','day','Who'='agegroup'),allow.cartesian=TRUE,'whoweight':=i.localeweight]
-  alloverlap[timeratios[sample==i,],on=c('activity','day','Whom'='agegroup'),allow.cartesian=TRUE,'whomweight':=i.localeweight]
+  alloverlap[extraratio[sample==i,],on=c('activity','day','Who'='agegroup'),allow.cartesian=TRUE,'whoweight':=i.localeweight]
+  alloverlap[extraratio[sample==i,],on=c('activity','day','Whom'='agegroup'),allow.cartesian=TRUE,'whomweight':=i.localeweight]
   alloverlap[is.na(whoweight),whoweight:=1]
   alloverlap[is.na(whomweight),whomweight:=1]
 

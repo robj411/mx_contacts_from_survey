@@ -9,7 +9,7 @@ enut[,agegroup:=cut(age, agecuts, include.lowest=T)]
 agelabels = levels(enut$agegroup)
 enut[,cdmx:=CVE_ENT==9,by=CVE_ENT]
 
-enut_min_age = 1#min(enut$age)
+enut_min_age = min(enut$age)
 enut_max_age = max(enut$age)
 
 tableages <- enut[, .(N = sum(FAC_PER, na.rm = TRUE)),by = .(age, agegroup)]
