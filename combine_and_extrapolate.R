@@ -66,6 +66,8 @@ alloverlap[,activity:=localemap[locale],by=locale]
 
 allplaces = unique(alloverlap$locale)
 
+# sample parameters
+set.seed(0)
 nsamples = max(extraratio$sample)
 
 draw_multiplier <- function(n, armean, cv) {
@@ -88,7 +90,7 @@ hh_fraction <- plogis(rnorm(nsamples,mean = mean(bounds),sd   = diff(bounds) / (
 location_weight_samples$household = hh_fraction / (1-hh_fraction)
 
 contactmatrix <- list()
-for(i in 1:20){
+for(i in 1:nsamples){
   # parameters (to sample)
   contact_scalar = c(#`Transport hub`=1,
                 `School`=location_weight_samples$School[i],
