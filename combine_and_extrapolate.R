@@ -15,6 +15,8 @@ popsizes = readRDS('cenpopsizes.Rds')
 ages_to_keep = popsizes$agegroup[popsizes$V2<=80]
 ages_to_group = popsizes$agegroup[popsizes$V2>80]
 
+## adjustments to imports
+# create youngest age groups - time ratio
 youngest <- timeratios[agegroup == "(10,15]"]
 infantsratio  <- copy(youngest)
 childrenratio <- copy(youngest)
@@ -22,16 +24,28 @@ infantsratio[, agegroup := "[0,5]"]
 childrenratio[, agegroup := "(5,10]"]
 extraratio <- rbind(timeratios, infantsratio, childrenratio)
 
+# create youngest age group - overlap
 infantsoverlap = subset(overlap,locale=='School'&Who=='(5,10]'&Who==Whom)
 infantsoverlap[,Who := '[0,5]']
 infantsoverlap[,Whom := '[0,5]']
 # ptoverlap$locale <- 'Public transport'
 alloverlap = rbind(overlap, infantsoverlap) # , ptoverlap
 
+# align age groups
 alloverlap[Who=='(95,97]',Who:='(95,100]']
 alloverlap[Whom=='(95,97]',Whom:='(95,100]']
 newagelabels = c(ages_to_keep, '(80,119]')
 
+
+## computation variables ######################
+# household contacts
+popsizes[,newage:=agegroup]
+popsizes[agegroup%in%ages_to_group,newage:='(80,119]']
+pop17 = popsizes[,sum(N),by=newage]
+hhcontacts = hh[,sum(value),by=Who]
+popavhh = sum(hhcontacts$V1*pop17$V1)/sum(pop17$V1)
+
+# joining objects
 localemap = c(`Transport hub`='Commuting',
               `School`=NA,
               `Commerce`=NA,
@@ -64,11 +78,14 @@ draw_multiplier <- function(n, armean, cv) {
 schooldata = setDT(readODS::read_ods('data/schools.ods', sheet = 2))
 meanval = schooldata[!Nivel%in%c('Total','Preescolar'), sum(1/`Rooms per school`*Escuelas)/sum(Escuelas)]
 sdval = schooldata[!Nivel%in%c('Total','Preescolar'), sqrt(sum((1/`Rooms per school` - meanval)^2*Escuelas)/sum(Escuelas))]
-cv = sdval/meanval
+cv = 2*sdval/meanval
 
 location_weight_samples = as.data.frame(sapply(allplaces, function(x) draw_multiplier(nsamples, armean = 1, cv = cv)))
 location_weight_samples$School = draw_multiplier(nsamples, armean = meanval, cv = cv)
-location_weight_samples$household = draw_multiplier(nsamples, armean = 3, cv = 2*cv)
+
+bounds <- qlogis(c(0.30, 0.80))
+hh_fraction <- plogis(rnorm(nsamples,mean = mean(bounds),sd   = diff(bounds) / (2 * qnorm(0.975))))
+location_weight_samples$household = hh_fraction / (1-hh_fraction)
 
 contactmatrix <- list()
 for(i in 1:20){
@@ -88,7 +105,6 @@ for(i in 1:20){
                 # `Construction site`=1, 
                 # `Other services`=1,
                 # `Public transport`=1)
-  hhweight = location_weight_samples$household[i]
   
   # scale travel by timeuse
   alloverlap[extraratio[sample==i,],on=c('activity','day','Who'='agegroup'),allow.cartesian=TRUE,'whoweight':=i.timeweight]
@@ -107,10 +123,16 @@ for(i in 1:20){
   newsum[Who%in%ages_to_group,newwho:='(80,119]']
   mat <- newsum[, .(value = sum(N * V1) / sum(N)),    by = .(newwho, newwhom)  ]
   setnames(mat,c('newwho','newwhom'),c('Who','Whom'))
+  
+  # precompute average contacts to weight join to hh
+  outsidecontacts = mat[,sum(value),by=Who]
+  popavoutside = sum(outsidecontacts$V1*pop17$V1)/sum(pop17$V1)
+  joinweight = location_weight_samples$household[i]
+  mat[,value:=value * joinweight * popavhh/popavoutside]
 
   # join to household via weight
   hhi <- copy(hh)
-  hhi$value = hhweight*hh$value
+  # hhi$value = hhweight*hh$value
   contactmatrix[[i]] = rbind(mat, hhi)[,sum(value),by=.(Who,Whom)]
 }
 
