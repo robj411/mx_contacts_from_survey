@@ -268,17 +268,16 @@ get_overlap = function(locale){
 
 # from https://www.inegi.org.mx/app/mapa/denue/default.aspx
 # https://en.www.inegi.org.mx/contenidos/app/denue/doc/que_es_el_denue.pdf
-n_venues = c(`Sport facility`	=	2356,
-             `Religious site`	=	3216,
-             Cultural	=	229+656,
-             Restaurant	=	55857,
-             School	=	10594,
-             Commerce = 212414,
-             Office = 31860,
-             Factory = 32486,
-             Medical = 23420)#,
-             # `Construction site` = 1668,
-             # `Other services`)
+buildingdata = readODS::read_ods('data/buildings.ods')
+n_venues = c(`Sport facility`	=	subset(buildingdata, grepl('\\(71394\\)',ACTIVIDAD))$TOTAL,
+             `Religious site`	=	subset(buildingdata, grepl('\\(81321\\)',ACTIVIDAD))$TOTAL,
+             Cultural	=	sum(subset(buildingdata, grepl('\\(71[1-2]\\)',ACTIVIDAD))$TOTAL),
+             Restaurant	=	subset(buildingdata, grepl('\\(72251\\)',ACTIVIDAD))$TOTAL,
+             School	=	subset(buildingdata, grepl('\\(61\\)',ACTIVIDAD))$TOTAL,
+             Commerce = subset(buildingdata, grepl('\\(46\\)',ACTIVIDAD))$TOTAL,
+             Office = sum(subset(buildingdata, grepl('\\(5[1-6]\\)|\\(93\\)',ACTIVIDAD))$TOTAL),
+             Factory = sum(subset(buildingdata, grepl('\\(3[1-3]\\)',ACTIVIDAD))$TOTAL),
+             Medical = subset(buildingdata, grepl('\\(62\\)',ACTIVIDAD))$TOTAL)#,
 
 matlisttoplot <- matlisttosave <- list()
 for(x in names(n_venues)){ # unique(trimdata$newdest)
