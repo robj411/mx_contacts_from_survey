@@ -11,3 +11,15 @@ tominute = function(x) minutes(factonum(x))
 hourtosec = function(x) as.numeric(seconds(tohour(x)))
 mintosec = function(x) as.numeric(seconds(tominute(x)))
 
+clock_minutes <- function(hour, minute) {
+  hour   <- as.numeric(as.character(hour))
+  minute <- as.numeric(as.character(minute))
+  
+  valid <- !is.na(hour) & !is.na(minute) &
+    hour >= 0 & hour <= 23 &
+    minute >= 0 & minute <= 59
+  
+  out <- rep(NA_real_, length(hour))
+  out[valid] <- 60 * hour[valid] + minute[valid]
+  out
+}
