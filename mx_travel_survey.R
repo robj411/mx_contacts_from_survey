@@ -122,8 +122,11 @@ subset(trimdata,tripsppperday>3)
 trimdata[,rowid:=1:nrow(trimdata)]
 trimdata[,nidvia:=.N,by=ID_VIA]
 
-trimdata[, tripstarttime:=as.numeric(seconds(tohour(P5_9_1) + tominute(P5_9_2)))/60/60]
-trimdata[, tripendtime:=as.numeric(seconds(tohour(P5_10_1) + tominute(P5_10_2)))/60/60]
+# trimdata[, tripstarttime:=as.numeric(seconds(tohour(P5_9_1) + tominute(P5_9_2)))/60/60]
+# trimdata[, tripendtime:=as.numeric(seconds(tohour(P5_10_1) + tominute(P5_10_2)))/60/60]
+
+trimdata[, tripstarttime := clock_minutes(P5_9_1, P5_9_2)]
+trimdata[, tripendtime   := clock_minutes(P5_10_1, P5_10_2)]
 
 ## identify starts and ends of days
 setorder(trimdata, ID_SOC, P5_3, N_VIA)
@@ -140,11 +143,11 @@ paste0(nrow(subset(trimdata,startday==T&origin!='Home'&destination=='Home')),' o
 
 trimdata[,starttime:=tripendtime]
 trimdata[endday==F, endtime:=trimdata$tripstarttime[nextid]]
-trimdata[endday==T, endtime:=as.numeric(seconds(tohour(23) + tominute(59)))/60/60]
-trimdata[endtime<starttime, endtime:=endtime+24]
+trimdata[endday==T, endtime:=1440]
+trimdata[endtime<starttime, endtime:=endtime+1440]
 trimdata[, duration:=endtime-starttime]
 ggplot(trimdata) +
-  geom_histogram(aes(x=duration,fill=factor(P5_3,labels=c('Weekday','Saturday'))),position='dodge') +
+  geom_histogram(aes(x=duration/60,fill=factor(P5_3,labels=c('Weekday','Saturday'))),position='dodge') +
   facet_wrap(~destination, scales='free') +
   theme_bw() +
   theme(legend.position = 'top') +
@@ -152,7 +155,7 @@ ggplot(trimdata) +
 }
 ## school #################################
 school = subset(trimdata,destination=='School')
-school[, timepoints := Map(function(start, end) seq(start, end, by = 1/60),starttime, endtime)]
+school[, timepoints := Map(function(start, end) seq(start, end, by = 1),starttime, endtime)]
 overlapdensity = school[,table(unlist(timepoints))]
 plot(overlapdensity)
 
@@ -164,17 +167,17 @@ schoolbyage <- data.table(
 profiles = dcast(schoolbyage[,sum(weight),by=.(time,agegroup)],formula=time~agegroup,value.var='V1',fill=0)
 sdcols = colnames(profiles)[-1]
 sapply(sdcols, function(x) sapply(sdcols, function(y)
-  sum(profiles[[x]]*profiles[[y]])/60/60/24/subset(popsizes, agegroup==y)$N
+  sum(profiles[[x]]*profiles[[y]])/60/24/subset(popsizes, agegroup==y)$N
 ))
 
 ggplot(schoolbyage) +
-  geom_histogram(aes(x=time,fill=agegroup),alpha=.3,position='identity')
+  geom_histogram(aes(x=time/60,fill=agegroup),alpha=.3,position='identity')
 ggplot(school[!purpose%in%'Other',unlist(timepoints),by=purpose]) +
-  geom_histogram(aes(x=V1,fill=purpose),alpha=.3,position='identity')
+  geom_histogram(aes(x=V1/60,fill=purpose),alpha=.3,position='identity')
 
 ## commerce #################################
 commerce = subset(trimdata,destination=='Commercial establishment, market, store, or shopping center')
-commerce[, timepoints := Map(function(start, end) seq(start, end, by = 1/60),starttime, endtime)]
+commerce[, timepoints := Map(function(start, end) seq(start, end, by = 1),starttime, endtime)]
 overlapdensity = commerce[,table(unlist(timepoints))]
 plot(overlapdensity)
 
@@ -190,12 +193,12 @@ commercebyage = meltcommerce[,sum(weight),by=.(tp,agegroup)]
 profiles = dcast(commercebyage,formula=tp~agegroup,value.var='V1',fill=0)
 sdcols = colnames(profiles)[-1]
 sapply(sdcols, function(x) sapply(sdcols, function(y)
-  sum(profiles[[x]]/60/60/24*profiles[[y]]/subset(popweights, agegroup==y)$V1)
+  sum(profiles[[x]]/60/24*profiles[[y]]/subset(popweights, agegroup==y)$V1)
 ))
 
 ## Office #################################
 Office = subset(trimdata,destination=='Office')
-Office[, timepoints := Map(function(start, end) seq(start, end, by = 1/60),starttime, endtime)]
+Office[, timepoints := Map(function(start, end) seq(start, end, by = 1),starttime, endtime)]
 overlapdensity = Office[,table(unlist(timepoints))]
 plot(overlapdensity)
 
@@ -206,13 +209,13 @@ Officebyage <- data.table(
 profiles = dcast(Officebyage[,.N,by=.(time,agegroup)],formula=time~agegroup,value.var='N',fill=0)
 sdcols = colnames(profiles)[-1]
 sapply(sdcols, function(x) sapply(sdcols, function(y)
-  sum(profiles[[x]]*profiles[[y]])/60/60/24/subset(popsizes, agegroup==y)$N
+  sum(profiles[[x]]*profiles[[y]])/60/24/subset(popsizes, agegroup==y)$N
 ))
 
 ggplot(Officebyage) +
-  geom_histogram(aes(x=time,fill=agegroup),alpha=.3,position='identity')
+  geom_histogram(aes(x=time/60,fill=agegroup),alpha=.3,position='identity')
 ggplot(Office[!purpose%in%'Other',unlist(timepoints),by=purpose]) +
-  geom_histogram(aes(x=V1,fill=purpose),alpha=.3,position='identity')
+  geom_histogram(aes(x=V1/60,fill=purpose),alpha=.3,position='identity')
 
 
 ## all #################################
@@ -243,7 +246,7 @@ dayweights = c(5,2)/7
 get_overlap = function(locale){
   daymats = list()
   # locale[, timepoints:=list(list(round(seq(starttime,endtime,by=1/60),3))),by=rowid]
-  locale[, timepoints:=Map(function(start, end) seq(start, end, by = 1/60),starttime, endtime)]
+  locale[, timepoints:=Map(function(start, end) seq(start, end, by = 1),starttime, endtime)]
   for(dayid in dayids){
     meltlocale = locale[P5_3==dayid, unlist(timepoints),by=rowid]
     setnames(meltlocale,'V1','tp')
@@ -251,8 +254,9 @@ get_overlap = function(locale){
     localebyage = meltlocale[,sum(weight),by=.(tp,agegroup)]
     profiles = dcast(localebyage,formula=tp~agegroup,value.var='V1',fill=0)
     sdcols = colnames(profiles)[-1]
+    # print(sum(profiles[[sdcols[2]]]/60/24)/subset(popweights, agegroup==sdcols[2])$V1)
     daymats[[dayid]] = reshape2::melt(sapply(sdcols, function(v) sapply(sdcols, function(y)
-      dayweights[as.numeric(dayid)] * sum( (profiles[[v]]/60/60/24)*
+      dayweights[as.numeric(dayid)] * sum( (profiles[[v]]/60/24)*
             (profiles[[y]]/subset(popweights, agegroup==y)$V1))
     )))
     daymats[[dayid]]$day = c('Weekday','Weekend day')[as.numeric(dayid)]
@@ -262,32 +266,48 @@ get_overlap = function(locale){
   list(totaloverlap, summat)
 }
 
+# from https://www.inegi.org.mx/app/mapa/denue/default.aspx
+# https://en.www.inegi.org.mx/contenidos/app/denue/doc/que_es_el_denue.pdf
+n_venues = c(`Sport facility`	=	2356,
+             `Religious site`	=	3216,
+             Cultural	=	229+656,
+             Restaurant	=	55857,
+             School	=	10594,
+             Commerce = 212414,
+             Office = 31860,
+             Factory = 32486,
+             Medical = 23420)#,
+             # `Construction site` = 1668,
+             # `Other services`)
+
 matlisttoplot <- matlisttosave <- list()
-for(x in unique(trimdata$newdest)){
+for(x in names(n_venues)){ # unique(trimdata$newdest)
   locale0 = subset(trimdata,newdest==x)
   localemats <- matsbyday <- list()
   for(z in destmap[names(destmap)==x]){
     locale = subset(locale0,destination==z)
+    # print(z)
     overlaps = get_overlap(locale)
     localemats[[z]] = overlaps[[1]]
     matsbyday[[z]] = overlaps[[2]]
   }
   summat = setDT(do.call(rbind,localemats))
-  finalmat = summat[,sum(V1),by=.(Var1,Var2)]
+  finalmat = summat[,sum(V1)/n_venues[x]*factornorm,by=.(Var1,Var2)]
   finalmat$locale = x
   matlisttoplot[[x]] = finalmat
   
   summat = setDT(do.call(rbind,matsbyday))
-  finalmat = summat[,sum(value),by=.(Var1,Var2,day)]
+  finalmat = summat[,sum(value)/n_venues[x]*factornorm,by=.(Var1,Var2,day)]
   finalmat$locale = x
   matlisttosave[[x]] = finalmat
 }
 
-mattab = subset(do.call(rbind,matlisttosave),!locale%in%c('Home','Other'))
+mattab = do.call(rbind,matlisttosave)
 setnames(mattab,c('Var1','Var2','V1'),c('Who','Whom','value'))
 saveRDS(mattab, 'overlap.Rds')
+mattab[,sum(value),by=.(Who,locale)][,max(V1),by=locale]
 
-mattab = subset(do.call(rbind,matlisttoplot),!locale%in%c('Home','Other'))
+mattab = do.call(rbind,matlisttoplot)
 setnames(mattab,c('Var1','Var2','V1'),c('Who','Whom','value'))
 (overlap <- ggplot(mattab) +
   geom_tile(aes(x=Who,y=Whom,fill=log(value))) +
@@ -295,8 +315,8 @@ setnames(mattab,c('Var1','Var2','V1'),c('Who','Whom','value'))
   scale_fill_viridis_c() +
   labs(x='Who',y='Whom',fill='People (log)') +
   theme_bw(base_size=8) +
-  scale_x_discrete(breaks = agelabels[seq(2,17,by=2)]) +
-  scale_y_discrete(breaks = agelabels[seq(2,17,by=2)]) +
+  scale_x_discrete(breaks = agelabels[seq(2,20,by=2)]) +
+  scale_y_discrete(breaks = agelabels[seq(2,20,by=2)]) +
   theme(axis.text.x = element_text(angle = -45, hjust = 0),
         # legend.position = 'top',
         strip.background = element_rect(fill='white'),
@@ -319,7 +339,7 @@ trimdata[,newpur:=names(purmap)[which(purmap==purpose)],by=purpose]
 
 get_overlap_purpose <- function(locale){
   daymats = list()
-  locale[,timepoints:=list(list(round(seq(starttime,endtime,by=1/60),3))),by=rowid]
+  locale[, timepoints := Map(function(start, end) seq(start, end, by = 1),starttime, endtime)]
   for(dayid in dayids){
     meltlocale = locale[P5_3==dayid, unlist(timepoints),by=.(rowid,newpur)]
     setnames(meltlocale,'V1','tp')
@@ -328,7 +348,7 @@ get_overlap_purpose <- function(locale){
     profiles = dcast(localebyage,formula=tp~agegroup+newpur,value.var='V1',fill=0)
     sdcols = colnames(profiles)[-1]
     daymats[[dayid]] = reshape2::melt(sapply(sdcols, function(v) sapply(sdcols, function(y)
-      dayweights[as.numeric(dayid)]*sum( (profiles[[v]]/60/60/24)*
+      dayweights[as.numeric(dayid)]*sum( (profiles[[v]]/60/24)*
              (profiles[[y]]/subset(popweights, agegroup==strsplit(y,'_')[[1]][1])$V1))
     )))
   }
@@ -404,9 +424,11 @@ modemap = c(`01`='Automóvil',
 
 pt = c('02','05','06','08','10','11','12','13','15','18')
 
-trimdata[,starttime:=as.numeric(seconds(tohour(P5_9_1) + tominute(P5_9_2)))/60/60]
-trimdata[,endtime:=as.numeric(seconds(tohour(P5_10_1) + tominute(P5_10_2)))/60/60]
-trimdata[endtime<starttime,endtime:=endtime+24]
+trimdata[, starttime := clock_minutes(P5_9_1, P5_9_2)]
+trimdata[, endtime   := clock_minutes(P5_10_1, P5_10_2)]
+# trimdata[,starttime:=as.numeric(seconds(tohour(P5_9_1) + tominute(P5_9_2)))/60/60]
+# trimdata[,endtime:=as.numeric(seconds(tohour(P5_10_1) + tominute(P5_10_2)))/60/60]
+trimdata[endtime<starttime,endtime:=endtime+1440]
 trimdata[,duration:=endtime-starttime]
 ptdata = subset(trimdata,duration>0)
 
@@ -415,14 +437,15 @@ localemats = list()
 for(x in pt){
   colname = paste0('P5_14_',x)
   locale = ptdata[ptdata[[colname]]==1,]
-  locale[,timepoints:=list(list(round(seq(starttime,endtime,by=1/60),3))),by=.(starttime,endtime)]
+  # locale[,timepoints:=list(list(round(seq(starttime,endtime,by=1/60),3))),by=.(starttime,endtime)]
+  locale[, timepoints := Map(function(start, end) seq(start, end, by = 1),starttime, endtime)]
   localebyage = locale[,unlist(timepoints),by=agegroup]
   # ggplot(localebyage) +
   #   geom_histogram(aes(x=V1,fill=agegroup),alpha=.3,position='identity')
   profiles = dcast(localebyage[,.N,by=.(V1,agegroup)],formula=V1~agegroup,value.var='N',fill=0)
   sdcols = colnames(profiles)[-1]
   localemats[[x]] = reshape2::melt(sapply(sdcols, function(v) sapply(sdcols, function(y)
-    sum(profiles[[v]]*profiles[[y]])/60/60/24/subset(popsizes, agegroup==y)$N
+    sum(profiles[[v]]*profiles[[y]])/60/24/subset(popsizes, agegroup==y)$N
   )))
 }
 summat = setDT(do.call(rbind,localemats))
@@ -445,14 +468,14 @@ transdata = setDT(read.dbf('bd_eod_2017_dbf/TTRANSPORTE.DBF'))
 transdata[trimdata,on='ID_VIA',c('starttime','firstendtime','agegroup','weight'):=.(i.starttime, i.endtime, i.agegroup,i.weight)]
 transdata[,rowid:=1:nrow(transdata)]
 transdata[,anypt:=any(P5_14%in%pt),by=ID_VIA]
-transdata[,hr:=as.numeric(seconds(tohour(P5_16_1_1))), by=P5_16_1_1]
-transdata[,mn:=as.numeric(seconds(tominute(P5_16_1_2))), by=P5_16_1_2]
-transdata[,endtime:=starttime + sum(hr + mn)/60/60, by=ID_VIA]
+transdata[,hr:=as.numeric(seconds(tohour(P5_16_1_1)))/60/60, by=P5_16_1_1]
+transdata[,mn:=as.numeric(seconds(tominute(P5_16_1_2)))/60, by=P5_16_1_2]
+transdata[,endtime:=starttime + sum(60*hr + mn), by=ID_VIA]
 
-transdata1 = subset(transdata, firstendtime>starttime | endtime<24)
-transdata1[endtime>24,endtime:=firstendtime, by=ID_VIA]
+transdata1 = subset(transdata, firstendtime>starttime | endtime<1440)
+transdata1[endtime>1440,endtime:=firstendtime, by=ID_VIA]
 
-transdata2 = subset(transdata1,anypt&starttime<24)
+transdata2 = subset(transdata1,anypt&starttime<1440)
 ##!! manual fixes: missing stage 1
 transdata2[ID_VIA%in%c(160452,160454)&P5_14=='05', P5_16:='01']
 transdata2[, stage_number := factonum(P5_16)]
@@ -465,34 +488,36 @@ transdata2[, stageid := seq_len(.N), by = ID_VIA]
 transdata2[,nstages:=.N,by=ID_VIA]
 transdata2[,nwalk:=sum(P5_14=='14'),by=ID_VIA]
 transdata2[, toreplace:=P5_16_1_1==99&nwalk==nstages-1]
+transdata2[,walktime:=0]
 samplevals = with(subset(transdata2,P5_14=='14'&P5_16_1_1!=99&P5_16_1_2!=99), mn)
 while(sum(transdata2$toreplace)>0){
   nsample = nrow(transdata2[toreplace&P5_14==14,])
   transdata2[toreplace==T&P5_14==14, mn:=sample(samplevals, nsample, replace=T)]
   transdata2[toreplace==T, walktime:=sum(mn[P5_14==14]),by=ID_VIA]
   transdata2[toreplace==T, hr:=0]
-  transdata2[toreplace==T&P5_14!=14, mn:=(endtime - starttime)*60 - walktime/60]
-  transdata2[,toreplace:=(sum(mn)/60 > (endtime - starttime + 1e-6)*60) | (any(mn<=1e-9)), by=ID_VIA]
+  transdata2[toreplace==T&P5_14!=14, mn:=(endtime - starttime) - walktime]
+  transdata2[,toreplace:=((sum(mn) > (endtime - starttime + 1e-6)) | (any(mn<0)))&toreplace, by=ID_VIA]
 }
 
-transdata2[,newend:=starttime + cumsum(hr+mn/60)/60,by=ID_VIA]
+transdata2[,newend:=starttime + cumsum(60*hr+mn),by=ID_VIA]
 # transdata2[,newstart:=newend[pmax(stageid-1,1)],by=ID_VIA]
 # transdata2[stageid==1,newstart:=starttime,by=ID_VIA]
 transdata2[, newstart := shift(newend), by = ID_VIA]
 transdata2[stageid == 1, newstart := starttime]
-subset(transdata2,newend>24&endtime-starttime>1)
+subset(transdata2,newend>1440&endtime-starttime>1)
 subset(transdata2,ID_VIA==531343)
 subset(transdata2,ID_VIA==259)
 subset(transdata2,ID_VIA==439)
 
 transdata3 = subset(transdata2,P5_14%in%pt)
 transdata3[,duration:=newend-newstart]
-ptdata = subset(transdata3,duration>0&duration<24)
+ptdata = subset(transdata3,duration>0&duration<1440)
 # subset(transdata3,duration<=0)
 
 get_pt_overlap = function(locale){
   daymats = list()
-  locale[,timepoints:=list(list(round(seq(newstart,newend,by=1/60),3))),by=.(newstart,newend)]
+  locale[, timepoints := Map(function(start, end) seq(start, end, by = 1),newstart, newend)]
+  # locale[,timepoints:=list(list(round(seq(newstart,newend,by=1/60),3))),by=.(newstart,newend)]
   for(dayid in dayids){
     meltlocale = locale[P5_3==dayid, unlist(timepoints),by=rowid]
     setnames(meltlocale,'V1','tp')
@@ -501,7 +526,7 @@ get_pt_overlap = function(locale){
     profiles = dcast(localebyage,formula=tp~agegroup,value.var='V1',fill=0)
     sdcols = colnames(profiles)[-1]
     daymats[[dayid]] = reshape2::melt(sapply(sdcols, function(v) sapply(sdcols, function(y)
-      dayweights[as.numeric(dayid)] * sum( (profiles[[v]]/60/60/24)*
+      dayweights[as.numeric(dayid)] * sum( (profiles[[v]]/60/24)*
                                              (profiles[[y]]/subset(popweights, agegroup==y)$V1))
     )))
     daymats[[dayid]]$day = c('Weekday','Weekend day')[as.numeric(dayid)]
