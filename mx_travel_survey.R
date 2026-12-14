@@ -119,7 +119,6 @@ trimdata[,tripspp:=.N,by=ID_SOC]
 trimdata[,tripsppperday:=.N,by=.(P5_3,ID_SOC)]
 subset(trimdata,tripsppperday>3)
 
-trimdata[,rowid:=1:nrow(trimdata)]
 trimdata[,nidvia:=.N,by=ID_VIA]
 
 # trimdata[, tripstarttime:=as.numeric(seconds(tohour(P5_9_1) + tominute(P5_9_2)))/60/60]
@@ -130,7 +129,9 @@ trimdata[, tripendtime   := clock_minutes(P5_10_1, P5_10_2)]
 
 ## identify starts and ends of days
 setorder(trimdata, ID_SOC, P5_3, N_VIA)
-trimdata[, nextid := shift(rowid, type = 'lead'), by = .(ID_SOC, P5_3)]
+trimdata[,rowid:=1:nrow(trimdata)]
+trimdata[, starttime := tripendtime]
+trimdata[, endtime := shift(tripstarttime, type = "lead", fill = 1440), by = .(ID_SOC, P5_3)]
 trimdata[,tripnumber:=1:length(N_VIA),by=.(ID_SOC,P5_3)]
 trimdata[,daystrips:=max(tripnumber),by=.(ID_SOC,P5_3)]
 trimdata[,startday:=tripnumber==1,by=tripnumber]
@@ -141,9 +142,6 @@ paste0('Of those, ', nrow(subset(trimdata,endday==T&destination!='Home')),' are 
 paste0(nrow(subset(trimdata,startday==T&origin!='Home')),' of the first trips of the day do not start in the home')
 paste0(nrow(subset(trimdata,startday==T&origin!='Home'&destination=='Home')),' of those are to the home')
 
-trimdata[,starttime:=tripendtime]
-trimdata[endday==F, endtime:=trimdata$tripstarttime[nextid]]
-trimdata[endday==T, endtime:=1440]
 trimdata[endtime<starttime, endtime:=endtime+1440]
 trimdata[, duration:=endtime-starttime]
 ggplot(trimdata) +
@@ -278,6 +276,8 @@ n_venues = c(`Sport facility`	=	subset(buildingdata, grepl('\\(71394\\)',ACTIVID
              Office = sum(subset(buildingdata, grepl('\\(5[1-6]\\)|\\(93\\)',ACTIVIDAD))$TOTAL),
              Factory = sum(subset(buildingdata, grepl('\\(3[1-3]\\)',ACTIVIDAD))$TOTAL),
              Medical = subset(buildingdata, grepl('\\(62\\)',ACTIVIDAD))$TOTAL)#,
+for(i in 1:length(n_venues))
+  cat(paste0(names(n_venues)[i],' & ',n_venues[i],' \\\\\n'))
 
 matlisttoplot <- matlisttosave <- list()
 for(x in names(n_venues)){ # unique(trimdata$newdest)
