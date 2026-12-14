@@ -6,10 +6,10 @@ library(ggplot2)
 # source('mxcensus.R')
 
 # open saved files
-ptoverlap = readRDS('ptoverlap.Rds')
+# ptoverlap = readRDS('ptoverlap.Rds')
 overlap = readRDS('overlap.Rds')
 timeratios = readRDS('timeratios.Rds')
-setnames(timeratios,'value','localeweight')
+setnames(timeratios,'value','timeweight')
 hh = readRDS('hhcontacts.Rds')
 popsizes = readRDS('cenpopsizes.Rds')
 ages_to_keep = popsizes$agegroup[popsizes$V2<=80]
@@ -25,8 +25,8 @@ extraratio <- rbind(timeratios, infantsratio, childrenratio)
 infantsoverlap = subset(overlap,locale=='School'&Who=='(5,10]'&Who==Whom)
 infantsoverlap[,Who := '[0,5]']
 infantsoverlap[,Whom := '[0,5]']
-ptoverlap$locale <- 'Public transport'
-alloverlap = rbind(overlap, ptoverlap, infantsoverlap)
+# ptoverlap$locale <- 'Public transport'
+alloverlap = rbind(overlap, infantsoverlap) # , ptoverlap
 
 alloverlap[Who=='(95,97]',Who:='(95,100]']
 alloverlap[Whom=='(95,97]',Whom:='(95,100]']
@@ -50,34 +50,54 @@ localemap = c(`Transport hub`='Commuting',
 
 alloverlap[,activity:=localemap[locale],by=locale]
 
+allplaces = unique(alloverlap$locale)
+
+nsamples = max(extraratio$sample)
+
+draw_multiplier <- function(n, armean, cv) {
+  sigma <- sqrt(log(1+cv^2))
+  rlnorm(n, meanlog = log(armean) - sigma^2 / 2,
+         sdlog = sigma)
+}
+
+# school weights from https://en.www.inegi.org.mx/app/cuadroentidad/cdmx/2018/06/6_8
+schooldata = setDT(readODS::read_ods('data/schools.ods', sheet = 2))
+meanval = schooldata[!Nivel%in%c('Total','Preescolar'), sum(1/`Rooms per school`*Escuelas)/sum(Escuelas)]
+sdval = schooldata[!Nivel%in%c('Total','Preescolar'), sqrt(sum((1/`Rooms per school` - meanval)^2*Escuelas)/sum(Escuelas))]
+cv = sdval/meanval
+
+location_weight_samples = as.data.frame(sapply(allplaces, function(x) draw_multiplier(nsamples, armean = 1, cv = cv)))
+location_weight_samples$School = draw_multiplier(nsamples, armean = meanval, cv = cv)
+location_weight_samples$household = draw_multiplier(nsamples, armean = 3, cv = 2*cv)
+
 contactmatrix <- list()
-for(i in 1:5000){
+for(i in 1:20){
   # parameters (to sample)
-  localeweight = c(`Transport hub`=1,
-                `School`=1,
-                `Commerce`=1,
-                `Office`=1,
-                `Another residence`=1,
-                `Cultural`=1,          
-                `Factory`=1,        
-                `Restaurant`=1,
-                `Sport facility`=1, 
-                `Public space`=1,     
-                `Medical`=1,
-                `Religious site`=1,
-                `Construction site`=1, 
-                `Other services`=1,
-                `Public transport`=1)
-  hhweight = 1
+  contact_scalar = c(#`Transport hub`=1,
+                `School`=location_weight_samples$School[i],
+                `Commerce`=location_weight_samples$Commerce[i],
+                `Office`=location_weight_samples$Office[i],
+                # `Another residence`=1,
+                `Cultural`=location_weight_samples$Cultural[i],          
+                `Factory`=location_weight_samples$Factory[i],        
+                `Restaurant`=location_weight_samples$Restaurant[i],
+                `Sport facility`=location_weight_samples$`Sport facility`[i], 
+                # `Public space`=1,     
+                `Medical`=location_weight_samples$Medical[i],
+                `Religious site`=location_weight_samples$`Religious site`[i]) #,
+                # `Construction site`=1, 
+                # `Other services`=1,
+                # `Public transport`=1)
+  hhweight = location_weight_samples$household[i]
   
   # scale travel by timeuse
-  alloverlap[extraratio[sample==i,],on=c('activity','day','Who'='agegroup'),allow.cartesian=TRUE,'whoweight':=i.localeweight]
-  alloverlap[extraratio[sample==i,],on=c('activity','day','Whom'='agegroup'),allow.cartesian=TRUE,'whomweight':=i.localeweight]
+  alloverlap[extraratio[sample==i,],on=c('activity','day','Who'='agegroup'),allow.cartesian=TRUE,'whoweight':=i.timeweight]
+  alloverlap[extraratio[sample==i,],on=c('activity','day','Whom'='agegroup'),allow.cartesian=TRUE,'whomweight':=i.timeweight]
   alloverlap[is.na(whoweight),whoweight:=1]
   alloverlap[is.na(whomweight),whomweight:=1]
 
   # collapse to right age groups
-  alloverlap[,lweight:=localeweight[locale],by=locale]
+  alloverlap[,lweight:=contact_scalar[locale],by=locale]
   summed = alloverlap[,sum(value*whoweight*whomweight*lweight),by=.(Who,Whom)]
   summed[,newwhom:=Whom]
   summed[Whom%in%ages_to_group,newwhom:='(80,119]']
