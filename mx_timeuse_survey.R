@@ -181,10 +181,11 @@ meaniqrratios[,ageband:=factor(agegroup,levels=agelabels),by=agegroup]
     geom_ribbon(aes(ymin = `25%`, ymax = `75%`), alpha = 0.15, colour = NA, fill='midnightblue') +
   geom_line(colour='midnightblue') +
   theme_bw(base_size = 13) +
+  scale_x_discrete(breaks = agelabels[seq(1,19,by=2)]) +
   facet_grid(activity~day, scales='free') +
   theme(axis.text.x = element_text(angle=45,hjust=1)) +
   labs(x = "Age", y = paste0("Relative hours per day")) )
-ggsave(timeratiomodel, filename='figures/timeratiomodel.png',height=11)
+ggsave(timeratiomodel, filename='figures/timeratiomodel.png',height=11,width=5)
 
 ## look at some examples ######################################
 ## time spent at work
