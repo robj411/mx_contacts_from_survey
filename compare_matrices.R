@@ -272,16 +272,16 @@ location_weight_samples$Household = hh_fraction
 
 melt1 = reshape2::melt(cbind(location_weight_samples , result_df), variable.name = 'param', id.vars=colnames(result_df), value.name='paramval')
 melt2 = reshape2::melt(melt1, id.vars=c('param','paramval'), variable.name = 'result', value.name='resultval')
+melt2$result = gsub('\\.',' ',melt2$result)
 
-
-(scatter = ggplot(melt2, aes(x=paramval, y=resultval)) +
+(scatter = ggplot(melt2, aes(y=paramval, x=resultval)) +
   geom_point(alpha=.25,colour='midnightblue') +
-  facet_grid(forcats::fct_rev(result)~param,
+  facet_grid(param~forcats::fct_rev(result),
              labeller = label_wrap_gen(width = 10), 
              scales='free') +
   theme_bw(base_size = 12) +
   theme(strip.background = element_rect(fill='white',colour='white'),
         strip.text.y = element_text(angle=0)) +
-  labs(x='Parameter value',y='Outcome value'))
+  labs(y='Parameter value',x='Outcome value'))
 
-ggsave(scatter,filename='scatter.png',width=11,height=6)
+ggsave(scatter,filename='scatter.png',width=6,height=11)
