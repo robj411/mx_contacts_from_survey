@@ -89,7 +89,7 @@ location_weight_samples$School = draw_multiplier(nsamples, armean = meanval, cv 
 
 bounds <- qlogis(c(0.30, 0.80))
 hh_fraction <- plogis(rnorm(nsamples,mean = mean(bounds),sd   = diff(bounds) / (2 * qnorm(0.975))))
-location_weight_samples$Household = hh_fraction / (1-hh_fraction)
+location_weight_samples$Household = hh_fraction
 
 contactmatrix <- list()
 for(i in 1:nsamples){
@@ -131,8 +131,8 @@ for(i in 1:nsamples){
   # precompute average contacts to weight join to hh
   outsidecontacts = mat[,sum(value),by=Who]
   popavoutside = sum(outsidecontacts$V1*pop17$V1)/sum(pop17$V1)
-  joinweight = location_weight_samples$Household[i]
-  mat[,value:=value * joinweight * popavhh/popavoutside]
+  joinweight = (1 - hh_fraction[i]) / hh_fraction[i] * popavhh / popavoutside
+  mat[,value:=value * joinweight ]
 
   # join to Household via weight
   hhi <- copy(hh)
