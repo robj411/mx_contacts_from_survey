@@ -22,14 +22,14 @@ infantsratio  <- copy(youngest)
 childrenratio <- copy(youngest)
 infantsratio[, agegroup := "[0,5]"]
 childrenratio[, agegroup := "(5,10]"]
-extraratio <- rbind(timeratios, infantsratio, childrenratio)
+extraratio <- rbind(infantsratio, childrenratio, timeratios)
 
 # create youngest age group - overlap
 infantsoverlap = subset(overlap,locale=='School'&Who=='(5,10]'&Who==Whom)
 infantsoverlap[,Who := '[0,5]']
 infantsoverlap[,Whom := '[0,5]']
 # ptoverlap$locale <- 'Public transport'
-alloverlap = rbind(overlap, infantsoverlap) # , ptoverlap
+alloverlap = rbind(infantsoverlap, overlap) # , ptoverlap
 
 # align age groups
 alloverlap[Who=='(95,97]',Who:='(95,100]']
@@ -38,7 +38,7 @@ newagelabels = c(ages_to_keep, '(80,119]')
 
 
 ## computation variables ######################
-# household contacts
+# Household contacts
 popsizes[,newage:=agegroup]
 popsizes[agegroup%in%ages_to_group,newage:='(80,119]']
 pop17 = popsizes[,sum(N),by=newage]
@@ -78,8 +78,10 @@ draw_multiplier <- function(n, armean, cv) {
 
 # school weights from https://en.www.inegi.org.mx/app/cuadroentidad/cdmx/2018/06/6_8
 schooldata = setDT(readODS::read_ods('data/schools.ods', sheet = 2))
-meanval = schooldata[!Nivel%in%c('Total','Preescolar'), sum(1/`Rooms per school`*Escuelas)/sum(Escuelas)]
-sdval = schooldata[!Nivel%in%c('Total','Preescolar'), sqrt(sum((1/`Rooms per school` - meanval)^2*Escuelas)/sum(Escuelas))]
+for(i in 1:nrow(schooldata))
+  cat(paste0(schooldata$Level[i],' & ',schooldata$Schools[i],' & ',schooldata$Classrooms[i],' \\\\\n '))
+meanval = schooldata[!Level%in%c('Total','Preescolar'), sum(1/`Rooms per school`*Schools)/sum(Schools)]
+sdval = schooldata[!Level%in%c('Total','Preescolar'), sqrt(sum((1/`Rooms per school` - meanval)^2*Schools)/sum(Schools))]
 cv = 2*sdval/meanval
 
 location_weight_samples = as.data.frame(sapply(allplaces, function(x) draw_multiplier(nsamples, armean = 1, cv = cv)))
@@ -87,7 +89,7 @@ location_weight_samples$School = draw_multiplier(nsamples, armean = meanval, cv 
 
 bounds <- qlogis(c(0.30, 0.80))
 hh_fraction <- plogis(rnorm(nsamples,mean = mean(bounds),sd   = diff(bounds) / (2 * qnorm(0.975))))
-location_weight_samples$household = hh_fraction / (1-hh_fraction)
+location_weight_samples$Household = hh_fraction / (1-hh_fraction)
 
 contactmatrix <- list()
 for(i in 1:nsamples){
@@ -129,13 +131,17 @@ for(i in 1:nsamples){
   # precompute average contacts to weight join to hh
   outsidecontacts = mat[,sum(value),by=Who]
   popavoutside = sum(outsidecontacts$V1*pop17$V1)/sum(pop17$V1)
-  joinweight = location_weight_samples$household[i]
+  joinweight = location_weight_samples$Household[i]
   mat[,value:=value * joinweight * popavhh/popavoutside]
 
-  # join to household via weight
+  # join to Household via weight
   hhi <- copy(hh)
   # hhi$value = hhweight*hh$value
-  contactmatrix[[i]] = rbind(mat, hhi)[,sum(value),by=.(Who,Whom)]
+  cm = rbind(mat, hhi)[,sum(value),by=.(Who,Whom)]
+  # cm[,Who:=factor(Who,levels=newagelabels),by=Who]
+  # cm[,Whom:=factor(Whom,levels=newagelabels),by=Whom]
+  # setorder(cm, Who, Whom)
+  contactmatrix[[i]] = cm
 }
 
 for(i in 1:20)
