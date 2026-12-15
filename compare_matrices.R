@@ -43,6 +43,7 @@ popcounts = list(conmat=pop17$V1,
                  prem=pop16$V1,
                  squire=pop16$V1)
 
+## assortativity #################################
 # Q-index of age assortativity \citep{Iozzi2010}
 compareq = sapply(compare_matrices, function(x){
   p = x/rowSums(x)
@@ -66,6 +67,8 @@ ggplot(data.frame(x=hh_fraction,y=qassortativity)) +
   theme_bw(base_size = 15) +
   labs(x='Fraction of contacts in home',y='Q-index of age assortativity')
 
+
+## seir ###########################################
 epidemic <- list()
 epidemic$R0 <- 2.8
 epidemic$TEtoI <- 5
@@ -139,13 +142,14 @@ simulate_epi_model <- function(epidemic, population, contact_matrix) {
 odinfile = "odin_SEIR.R"
 gen = odin::odin(odinfile)
 
+peak_number <- c()
 together <- list()
 for(i in 1:3){
   population = popcounts[[i]]
   out = simulate_epi_model(epidemic, population, compare_matrices[[i]]) 
   infected = rowSums(out[,grepl('I',colnames(out))])
   peak_day = which.max(infected)
-  peak_number = max(infected)
+  peak_number[i] = max(infected)
   
   agegroupings = list(`Under 20`=1:4,`Working age`=5:13,`Retirement age`=14:length(population))
   inftraj = as.data.frame(sapply(agegroupings, function(x) rowSums(out[,paste0('I[',x,']')])/sum(population[x])*100))
@@ -160,24 +164,18 @@ for(i in 1:3){
 
 reference = reshape2::melt(do.call(rbind,together), id.vars=c('Day','state','Contact matrix'))
 
-ggplot(reference) +
-  geom_line(aes(x=Day,y=value,colour=`Contact matrix`)) +
-  facet_grid(variable~state) +
-  labs(y='Percent') +
-  theme_bw(base_size = 15)
-
-
 
 mine <- list()
 population = pop17$V1
+peak_number_mine = c()
 agegroupings = list(`Under 20`=1:4,`Working age`=5:13,`Retirement age`=14:length(population))
 for(i in 1:nsamples){
-  cm = as.matrix(dcast(contactmatrix[[i]], Who~Whom, value.var='V1')[,-1])
+  cm = as.matrix(dcast(contactmatrix[[i]], factor(Who,levels=newagelabels)~factor(Whom,levels=newagelabels), value.var='V1')[,-1])
   
   out = simulate_epi_model(epidemic, population, cm) 
   infected = rowSums(out[,grepl('I',colnames(out))])
   peak_day = which.max(infected)
-  peak_number = max(infected)
+  peak_number_mine[i] = max(infected)
   
   inftraj = as.data.frame(sapply(agegroupings, function(x) rowSums(out[,paste0('I[',x,']')])/sum(population[x])*100))
   inftraj$state = 'Infected'
@@ -192,16 +190,98 @@ joined = setDT(reshape2::melt(do.call(rbind,mine), id.vars=c('Day','state')))
 summarised = joined[,c(.(mean=mean(value, na.rm=T)),
           as.list(quantile(value, probs = c(.025, .25, .5, .75, .975), na.rm=T))),by=.(Day, state, variable)]
 
-ggplot(summarised) +
-  geom_line(data=reference, aes(x=Day,y=value,colour=`Contact matrix`),linetype='dashed') +
+p1 = ggplot(summarised) +
+  geom_line(data=reference, aes(x=Day,y=value,colour=`Contact matrix`,fill=`Contact matrix`),linetype='dashed') +
   geom_line(aes(x=Day,y=mean, colour='Survey data')) +
-  geom_ribbon(aes(x=Day, ymin = `2.5%`, ymax = `97.5%`), 
-              colour=NA,alpha = 0.15, show.legend=F, fill='midnightblue') +
-  geom_ribbon(aes(x=Day, ymin = `25%`, ymax = `75%`), 
-              colour=NA,alpha = 0.4, show.legend=F, fill='midnightblue') +
+  geom_ribbon(aes(x=Day, ymin = `2.5%`, ymax = `97.5%`, fill='Survey data'), 
+              colour=NA,alpha = 0.15, show.legend=F) +
+  geom_ribbon(aes(x=Day, ymin = `25%`, ymax = `75%`, fill='Survey data'), 
+              colour=NA,alpha = 0.4, show.legend=F) +
   facet_grid(state~variable,scales='free') +
   labs(y='Percent')  +
-  theme_bw(base_size = 15) +
+  theme_bw(base_size = 14) +
   theme(legend.position = 'top')
+ggsave(p1, filename='figures/trajectories.png',width=6.5)
+
+resultstoprint = subset(summarised, state=='Removed'&Day==max(summarised$Day))
+tresults = t(resultstoprint[,paste0(round(mean),' (',round(`2.5%`),' to ',round(`97.5%`),')'),by=variable])
+reference$value = round(reference$value)
+compres = reshape2::dcast(subset(reference, state=='Removed'&Day==max(summarised$Day)), `Contact matrix`~variable)
+compres$peak = round(peak_number/1e3)
+tresults = cbind(tresults,
+                 c('peak',paste0(round(mean(peak_number_mine/1e3)),' (',round(quantile(peak_number_mine/1e3,.025)),' to ',round(quantile(peak_number_mine/1e3,.975)),')')))
+{for(i in 1:nrow(tresults)){
+  cat(tresults[i,1])
+  for(j in 2:ncol(tresults))
+    cat(paste0(' & ', tresults[i,j]))
+  cat(' \\\\\n')
+}
+for(i in 1:nrow(compres)){
+  cat(compres[i,1])
+  for(j in 2:ncol(compres))
+    cat(paste0(' & ', compres[i,j]))
+  cat(' \\\\\n')
+}}
 
 
+## contact matrices #########################################
+
+allcm = do.call(rbind,contactmatrix)
+meancm = allcm[,mean(V1),by=.(Who,Whom)]
+(p2 = ggplot(meancm) +
+        geom_tile(aes(x=factor(Who,levels=newagelabels),y=factor(Whom,levels=newagelabels),fill=(V1))) +
+        # facet_wrap(~locale) +
+        scale_fill_viridis_c() +
+        labs(x='Who',y='Whom',fill='People') +
+        theme_bw(base_size=12) +
+        scale_x_discrete(breaks = newagelabels[seq(1,17,by=2)]) +
+        scale_y_discrete(breaks = newagelabels[seq(1,17,by=2)]) +
+        theme(axis.text.x = element_text(angle = -45, hjust = 0),
+              # legend.position = 'top',
+              strip.background = element_rect(fill='white'),
+              panel.background = element_rect(fill = '#440154'),
+              panel.grid = element_blank()))
+ggsave(p2, filename='figures/contactmatrix.png')
+
+qvals = c(0.025,0.975)
+round(mean(qassortativity),3)
+round(quantile(qassortativity, qvals),3)
+quantiles = order(qassortativity,decreasing = F)[round(qvals*nsamples)]
+for(i in quantiles)
+print(ggplot(contactmatrix[[i]]) +
+        geom_tile(aes(x=factor(Who,levels=newagelabels),y=factor(Whom,levels=newagelabels),fill=(V1))) +
+        # facet_wrap(~locale) +
+        scale_fill_viridis_c() +
+        labs(x='Who',y='Whom',fill='People',title=i) +
+        theme_bw(base_size=8) +
+        scale_x_discrete(breaks = newagelabels[seq(1,17,by=2)]) +
+        scale_y_discrete(breaks = newagelabels[seq(1,17,by=2)]) +
+        theme(axis.text.x = element_text(angle = -45, hjust = 0),
+              # legend.position = 'top',
+              strip.background = element_rect(fill='white'),
+              panel.background = element_rect(fill = '#440154'),
+              panel.grid = element_blank()))
+hh_fraction[quantiles]
+
+## parameter impacts ####################################
+result_df = data.frame(`Q index` = qassortativity,
+                       `Peak cases` = peak_number_mine/1e3,
+                       `Retirement age cases` = subset(joined, Day==366&state=='Removed'&variable=='Retirement age')$value
+)
+location_weight_samples$Household = hh_fraction
+
+melt1 = reshape2::melt(cbind(location_weight_samples , result_df), variable.name = 'param', id.vars=colnames(result_df), value.name='paramval')
+melt2 = reshape2::melt(melt1, id.vars=c('param','paramval'), variable.name = 'result', value.name='resultval')
+
+
+(scatter = ggplot(melt2, aes(x=paramval, y=resultval)) +
+  geom_point(alpha=.25,colour='midnightblue') +
+  facet_grid(forcats::fct_rev(result)~param,
+             labeller = label_wrap_gen(width = 10), 
+             scales='free') +
+  theme_bw(base_size = 12) +
+  theme(strip.background = element_rect(fill='white',colour='white'),
+        strip.text.y = element_text(angle=0)) +
+  labs(x='Parameter value',y='Outcome value'))
+
+ggsave(scatter,filename='scatter.png',width=11,height=6)
