@@ -74,7 +74,7 @@ alloverlap[,activity:=localemap[locale],by=locale]
 allplaces = unique(alloverlap$locale)
 
 # sample parameters
-set.seed(0)
+set.seed(1)
 nsamples = max(extraratio$sample)
 
 draw_multiplier <- function(n, armean, cv) {
