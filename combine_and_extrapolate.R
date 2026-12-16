@@ -43,6 +43,8 @@ popsizes[,newage:=agegroup]
 popsizes[agegroup%in%ages_to_group,newage:='(80,119]']
 pop17 = popsizes[,sum(N),by=newage]
 hhcontacts = hh[,sum(value),by=Who]
+stopifnot(identical(as.character(hhcontacts$Who),
+                    as.character(pop17$newage)))
 popavhh = sum(hhcontacts$V1*pop17$V1)/sum(pop17$V1)
 
 # joining objects
@@ -130,6 +132,8 @@ for(i in 1:nsamples){
   
   # precompute average contacts to weight join to hh
   outsidecontacts = mat[,sum(value),by=Who]
+  stopifnot(identical(as.character(outsidecontacts$Who),
+                      as.character(pop17$newage)))
   popavoutside = sum(outsidecontacts$V1*pop17$V1)/sum(pop17$V1)
   joinweight = (1 - hh_fraction[i]) / hh_fraction[i] * popavhh / popavoutside
   mat[,value:=value * joinweight ]

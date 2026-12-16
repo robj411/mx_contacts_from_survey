@@ -52,7 +52,15 @@ compareq = sapply(compare_matrices, function(x){
 comparefrac = c(conhomeav/conallav, premhomeav/premallav)
 
 qassortativity = sapply(contactmatrix, function(mat){
-  x = as.matrix(dcast(mat,Who~Whom, value.var='V1')[,-1])
+  # x = as.matrix(dcast(mat,Who~Whom, value.var='V1')[,-1])
+  wide <- dcast(mat, Who ~ Whom, value.var = "V1")
+  cm <- as.matrix(
+    wide[match(newagelabels, Who), ..newagelabels]
+  )
+  population <- pop17$V1[match(newagelabels, pop17$newage)]
+  
+  stopifnot(!anyNA(cm), !anyNA(population))#
+  x=cm
   p = x/rowSums(x)
   (sum(diag(p))-1) / (nrow(x)-1)
 })
