@@ -36,8 +36,21 @@ squireall = squire::get_mixing_matrix('Mexico')
 squirealltotal = apply(squireall,1,sum)
 squireallav = sum(squirealltotal*pop16$V1)/sum(pop16$V1)
 
-compare_matrices = list(Conmat=t(conmat$all[,-1]),
-                        Prem=prem$all,
+
+## balance matrices ###########################################
+balance_contacts <- function(C, N) {
+  stopifnot(nrow(C) == length(N), ncol(C) == length(N),
+            all(is.finite(N)), all(N > 0))
+  totals <- sweep(C, 1, N, "*")
+  sweep((totals + t(totals)) / 2, 1, N, "/")
+}
+
+conmatall <- balance_contacts(t(conmat$all[,-1]),pop17$V1)
+premall <- balance_contacts(prem$all,pop16$V1)
+squireall <- balance_contacts(squire::get_mixing_matrix("Mexico"),pop16$V1)
+
+compare_matrices = list(Conmat=conmatall,
+                        Prem=premall,
                         Squire=squireall)
 popcounts = list(conmat=pop17$V1,
                  prem=pop16$V1,
