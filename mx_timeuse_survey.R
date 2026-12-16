@@ -2,6 +2,8 @@
 source('common_vars_and_functions.R')
 library(survey)
 
+set.seed(0) 
+
 enut = setDT(read.csv('enut_2024_bd_csv (1)/tmodulo.csv'))
 enut[,weight:=FAC_PER/mean(FAC_PER)]
 enut[,age:=factonum(EDAD_V),by=EDAD_V]
