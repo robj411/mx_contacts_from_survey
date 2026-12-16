@@ -191,6 +191,7 @@ ggsave(timeratiomodel, filename='figures/timeratiomodel.png',height=11,width=5)
 
 ## look at some examples ######################################
 ## time spent at work
+checkvars <- activities$Working$checkvars
 enut[,weekdur:=(as.numeric(seconds(tohour(P5_8_1_1)))+as.numeric(seconds(tominute(P5_8_1_2))))/60/60/5]
 enut[,weekenddur:=(as.numeric(seconds(tohour(P5_8_1_3)))+as.numeric(seconds(tominute(P5_8_1_4))))/60/60/2]
 for(i in 1:length(checkvars)){
