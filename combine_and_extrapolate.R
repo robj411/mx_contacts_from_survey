@@ -34,6 +34,11 @@ alloverlap = rbind(infantsoverlap, overlap) # , ptoverlap
 # align age groups
 alloverlap[Who=='(95,97]',Who:='(95,100]']
 alloverlap[Whom=='(95,97]',Whom:='(95,100]']
+
+# get population sizes up to 100
+popsizeforsurveys = popsizes[agegroup%in%alloverlap$Who,]
+popsizeforsurveys[agegroup=='(95,100]',N:=sum(popsizes[V2>95,N])]
+
 newagelabels = c(ages_to_keep, '(80,119]')
 
 
@@ -124,8 +129,8 @@ for(i in 1:nsamples){
   summed[,newwhom:=Whom]
   summed[Whom%in%ages_to_group,newwhom:='(80,119]']
   newsum = summed[,sum(V1),by=.(Who,newwhom)]
+  newsum[popsizeforsurveys,on=c('Who'='agegroup'),c('N','newwho'):=.(i.N,i.agegroup)]
   newsum[,newwho:=Who]
-  newsum[popsizes,on=c('Who'='agegroup'),'N':=i.N]
   newsum[Who%in%ages_to_group,newwho:='(80,119]']
   mat <- newsum[, .(value = sum(N * V1) / sum(N)),    by = .(newwho, newwhom)  ]
   setnames(mat,c('newwho','newwhom'),c('Who','Whom'))
