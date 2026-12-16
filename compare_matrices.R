@@ -271,12 +271,70 @@ print(ggplot(contactmatrix[[i]]) +
               panel.grid = element_blank()))
 hh_fraction[quantiles]
 
+library(patchwork)
+plot_matrix <- function(mat, title, show_axes = TRUE) {
+  mat <- copy(mat)
+  mat[, relative := V1 / max(V1)]
+  p <- ggplot(mat, aes(
+    x = factor(Who, levels = newagelabels),
+    y = factor(Whom, levels = newagelabels),
+    fill = relative
+  )) +
+    geom_tile() +
+    scale_fill_viridis_c(
+      limits = c(0, 1),
+      breaks = c(0, 0.5, 1),
+      name = "Relative \nintensity"
+    ) +
+    coord_fixed() +
+    labs(x = "Who", y = "Whom") +
+    theme_bw(base_size = 14) +
+    theme(
+      axis.text.x = element_text(angle = 45, hjust = 1),
+      panel.grid = element_blank()
+    ) +
+    annotate("text", x = Inf, y = Inf, label = title,
+      hjust = 1.05, vjust = 1.5,colour = "white", size = ifelse(title=='Mean',4,3)
+    ) 
+  if (!show_axes) {
+    p <- p + theme(
+      axis.title = element_blank(),
+      axis.text = element_blank(),
+      axis.text.x = element_blank(),
+      axis.ticks = element_blank()
+    )
+  }
+  p
+}
+
+p_mean <- plot_matrix(meancm, "Mean")
+p_low  <- plot_matrix(
+  contactmatrix[[quantiles[1]]], "2.5% assortativity",
+  show_axes = FALSE
+)
+p_high <- plot_matrix(
+  contactmatrix[[quantiles[2]]], "97.5% assortativity",
+  show_axes = FALSE
+)
+
+small_panels <- (p_low / p_high) &
+  theme(plot.margin = margin(0, 0, 0, 0))
+
+
+(combined <- (p_mean | small_panels) +
+  plot_layout(widths = c(2, 1), guides = "collect") &
+  theme(legend.position = "right",
+        legend.box.spacing = grid::unit(2, "mm"),
+        legend.margin = margin(0, 0, 0, 0)))
+
+ggsave("figures/contactmatrix_comparison.png", combined,
+       width = 10, height = 7)
+
 ## parameter impacts ####################################
 result_df = data.frame(`Q index` = qassortativity,
                        `Peak cases` = peak_number_mine/1e3,
                        `Retirement age cases` = subset(joined, Day==366&state=='Removed'&variable=='Retirement age')$value
 )
-location_weight_samples$Household = hh_fraction
 
 melt1 = reshape2::melt(cbind(location_weight_samples , result_df), variable.name = 'param', id.vars=colnames(result_df), value.name='paramval')
 melt2 = reshape2::melt(melt1, id.vars=c('param','paramval'), variable.name = 'result', value.name='resultval')
@@ -292,4 +350,4 @@ melt2$result = gsub('\\.',' ',melt2$result)
         strip.text.y = element_text(angle=0)) +
   labs(y='Parameter value',x='Outcome value'))
 
-ggsave(scatter,filename='scatter.png',width=6,height=11)
+ggsave(scatter,filename='figures/scatter.png',width=6,height=11)
