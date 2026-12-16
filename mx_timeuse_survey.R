@@ -128,8 +128,19 @@ get_durations = function(timevar, checkvars, activity){
   enut[,weekdur:=(hourtosec(get(paste0(timevar,'_1')))+mintosec(get(paste0(timevar,'_2'))))/60/60/5]
   enut[,weekenddur:=(hourtosec(get(paste0(timevar,'_3')))+mintosec(get(paste0(timevar,'_4'))))/60/60/2]
   for(i in 1:length(checkvars)){
-    enut[get(checkvars[i])==2,weekdur:=0]
-    enut[get(checkvars[i])==2,weekenddur:=0]
+    if (activity %in% c("Working", "Commuting")) {
+      enut[
+        P5_2 %in% c(7, 8) | P5_7 %in% 2,
+        `:=`(weekdur = 0, weekenddur = 0)
+      ]
+    } else {
+      for (checkvar in checkvars) {
+        enut[get(checkvar) %in% 2,
+             `:=`(weekdur = 0, weekenddur = 0)]
+      }
+    }
+    # enut[get(checkvars[i])==2,weekdur:=0]
+    # enut[get(checkvars[i])==2,weekenddur:=0]
   }
   timedifference(enut, activity)
 }
