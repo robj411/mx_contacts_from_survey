@@ -68,6 +68,8 @@ localemap = c(`Transport hub`='Commuting',
               `Construction site`='Working', 
               `Other services`=NA,
               `Public transport`='Commuting')
+for(i in 1:length(localemap))
+  cat(paste0(names(localemap)[i],' & ',localemap[i],' \\\\\n'))
 
 alloverlap[,activity:=localemap[locale],by=locale]
 
@@ -92,7 +94,7 @@ sdval = schooldata[!Level%in%c('Total','Preescolar'), sqrt(sum((1/`Rooms per sch
 cv = 2*sdval/meanval
 
 location_weight_samples = as.data.frame(sapply(allplaces, function(x) draw_multiplier(nsamples, armean = 1, cv = cv)))
-location_weight_samples$School = draw_multiplier(nsamples, armean = meanval, cv = cv)
+# location_weight_samples$School = draw_multiplier(nsamples, armean = meanval, cv = cv)
 
 bounds <- qlogis(c(0.30, 0.80))
 hh_fraction <- plogis(rnorm(nsamples,mean = mean(bounds),sd   = diff(bounds) / (2 * qnorm(0.975))))

@@ -264,6 +264,12 @@ get_overlap = function(locale){
   list(totaloverlap, summat)
 }
 
+# school weights from https://en.www.inegi.org.mx/app/cuadroentidad/cdmx/2018/06/6_8
+schooldata = setDT(readODS::read_ods('data/schools.ods', sheet = 2))
+for(i in 1:nrow(schooldata))
+  cat(paste0(schooldata$Level[i],' & ',schooldata$Schools[i],' & ',schooldata$Classrooms[i],' \\\\\n '))
+meanval = schooldata[!Level%in%c('Total','Preescolar'), sum(`Rooms per school`*Schools)/sum(Schools)]
+
 # from https://www.inegi.org.mx/app/mapa/denue/default.aspx
 # https://en.www.inegi.org.mx/contenidos/app/denue/doc/que_es_el_denue.pdf
 buildingdata = readODS::read_ods('data/buildings.ods')
@@ -271,7 +277,7 @@ n_venues = c(`Sport facility`	=	subset(buildingdata, grepl('\\(71394\\)',ACTIVID
              `Religious site`	=	subset(buildingdata, grepl('\\(81321\\)',ACTIVIDAD))$TOTAL,
              Cultural	=	sum(subset(buildingdata, grepl('\\(71[1-2]\\)',ACTIVIDAD))$TOTAL),
              Restaurant	=	subset(buildingdata, grepl('\\(72251\\)',ACTIVIDAD))$TOTAL,
-             School	=	subset(buildingdata, grepl('\\(61\\)',ACTIVIDAD))$TOTAL,
+             School	=	meanval*subset(buildingdata, grepl('\\(61\\)',ACTIVIDAD))$TOTAL,
              Commerce = subset(buildingdata, grepl('\\(46\\)',ACTIVIDAD))$TOTAL,
              Office = sum(subset(buildingdata, grepl('\\(5[1-6]\\)|\\(93\\)',ACTIVIDAD))$TOTAL),
              Factory = sum(subset(buildingdata, grepl('\\(3[1-3]\\)',ACTIVIDAD))$TOTAL),
