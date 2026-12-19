@@ -77,7 +77,7 @@ qassortativity = sapply(contactmatrix, function(mat){
   p = x/rowSums(x)
   (sum(diag(p))-1) / (nrow(x)-1)
 })
-
+print(round(summary(qassortativity),3))
 
 ggplot() +
   geom_histogram(aes(x=qassortativity)) +
