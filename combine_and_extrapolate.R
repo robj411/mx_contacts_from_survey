@@ -6,12 +6,12 @@ library(ggplot2)
 # source('mxcensus.R')
 
 # open saved files
-# ptoverlap = readRDS('ptoverlap.Rds')
-overlap = readRDS('overlap.Rds')
-timeratios = readRDS('timeratios.Rds')
+# ptoverlap = readRDS('store/ptoverlap.Rds')
+overlap = readRDS('store/overlap.Rds')
+timeratios = readRDS('store/timeratios.Rds')
 setnames(timeratios,'value','timeweight')
-hh = readRDS('hhcontacts.Rds')
-popsizes = readRDS('cenpopsizes.Rds')
+hh = readRDS('store/hhcontacts.Rds')
+popsizes = readRDS('store/cenpopsizes.Rds')
 ages_to_keep = popsizes$agegroup[popsizes$V2<=80]
 ages_to_group = popsizes$agegroup[popsizes$V2>80]
 
@@ -25,12 +25,16 @@ childrenratio[, agegroup := "(5,10]"]
 extraratio <- rbind(infantsratio, childrenratio, timeratios)
 
 # create youngest age group - overlap
-infantsoverlap = subset(overlap,locale=='School'&Who=='(5,10]'&Who==Whom)
-infantsoverlap[,Who := '[0,5]']
-infantsoverlap[,Whom := '[0,5]']
+# infantsoverlap = subset(overlap,locale=='School'&Who=='(5,10]'&Who==Whom)
+# infantsoverlap[,Who := '[0,5]']
+# infantsoverlap[,Whom := '[0,5]']
 # ptoverlap$locale <- 'Public transport'
-alloverlap = rbind(infantsoverlap, overlap) # , ptoverlap
+# alloverlap = rbind(infantsoverlap, overlap) # , ptoverlap
 
+# assign all educational locations to school
+overlap[locale%in%c(schoolallocs),locale:='School']
+alloverlap = overlap[,value:=sum(value),by=.(Who,Whom,day,locale)]
+  
 # align age groups
 alloverlap[Who=='(95,97]',Who:='(95,100]']
 alloverlap[Whom=='(95,97]',Whom:='(95,100]']
@@ -40,7 +44,6 @@ popsizeforsurveys = popsizes[agegroup%in%alloverlap$Who,]
 popsizeforsurveys[agegroup=='(95,100]',N:=sum(popsizes[V2>95,N])]
 
 newagelabels = c(ages_to_keep, '(80,119]')
-
 
 ## computation variables ######################
 # Household contacts

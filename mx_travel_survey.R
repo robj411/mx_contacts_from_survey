@@ -6,7 +6,7 @@ source('common_vars_and_functions.R')
 
 ## demography #################################
 
-demdata = setDT(read.dbf('bd_eod_2017_dbf/TSDEM.DBF'))
+demdata = setDT(read.dbf('data/bd_eod_2017_dbf/TSDEM.DBF'))
 demdata[,age:=factonum(EDAD),by=EDAD]
 ptoexclude = subset(demdata,age==99)$ID_SOC
 demdata = subset(demdata,age<99)
@@ -17,10 +17,11 @@ agelabels = levels(demdata$agegroup)
 
 ## travel #########################################
 
-data = setDT(read.dbf('bd_eod_2017_dbf/TVIAJE.DBF'))
+data = setDT(read.dbf('data/bd_eod_2017_dbf/TVIAJE.DBF'))
 
 ## people to exclude due to missing time info or age
 pdtoexclude = c(unique(subset(data, P5_9_1==99|P5_10_1==99)$ID_SOC), ptoexclude)
+
 
 ## demography with exclusion #########################
 
@@ -45,6 +46,8 @@ popweights = trimdem[!ID_SOC%in%pdtoexclude,sum(weight),by=agegroup]
 data[trimdem,on=.(ID_SOC),'weight':=i.weight]
 trimdata = subset(data,!ID_SOC%in%pdtoexclude)
 
+## impute trips #####################################
+
 locations = c(`01`='Home',
               `02`='School',
               `03`='Office',
@@ -64,21 +67,35 @@ locations = c(`01`='Home',
               `99`='Don’t know')
 
 purposes = c(`01`='Going home',
-              `02`='Going to work',
-              `03`='Going to study',
-              `04`='Shopping (goods or services)',
-              `05`='Socializing (with friends or family), sports, or recreation',
-              `06`='Dropping off or picking up someone',
-              `07`='Running an errand or handling administrative business',
-              `08`='Going to the doctor or receiving healthcare',
-              `09`='Attending a religious event',
-              `10`='Other',
-              `99`='Don’t know',
+             `02`='Going to work',
+             `03`='Going to study',
+             `04`='Shopping (goods or services)',
+             `05`='Socializing (with friends or family), sports, or recreation',
+             `06`='Dropping off or picking up someone',
+             `07`='Running an errand or handling administrative business',
+             `08`='Going to the doctor or receiving healthcare',
+             `09`='Attending a religious event',
+             `10`='Other',
+             `99`='Don’t know',
              `b`='Blank')
 
 trimdata[,origin:=locations[P5_6], by=P5_6]
 trimdata[,destination:=locations[P5_11A], by=P5_11A]
 trimdata[,purpose:=purposes[P5_13], by=P5_13]
+trimdata[,age:=factonum(EDAD),by=EDAD]
+
+trimdata[, tripstarttime := clock_minutes(P5_9_1, P5_9_2)]
+trimdata[, tripendtime   := clock_minutes(P5_10_1, P5_10_2)]
+
+# school weights from https://en.www.inegi.org.mx/app/cuadroentidad/cdmx/2018/06/6_8
+schooldata = setDT(readODS::read_ods('data/schools.ods', sheet = 2))
+for(i in 1:nrow(schooldata))
+  cat(paste0(schooldata$Level[i],' & ',schooldata$Schools[i],' & ',schooldata$Classrooms[i],' \\\\\n '))
+
+
+source('infant_travel.R')
+
+#################################################################
 
 originns = trimdata[,.N, by = origin]
 destinationns = trimdata[,.N, by = destination]
@@ -100,7 +117,6 @@ for(i in 1:length(purposes)){
 
 with(trimdata, table(origin, destination))
 with(trimdata, table(purpose, destination))
-trimdata[,age:=factonum(EDAD),by=EDAD]
 trimdata[,agegroup:=cut(age, agecuts,labels=agelabels, include.lowest=T)]
 # trimdata[,agegroup5:=cut(age, agecuts5, include.lowest=T)]
 
@@ -123,9 +139,6 @@ trimdata[,nidvia:=.N,by=ID_VIA]
 
 # trimdata[, tripstarttime:=as.numeric(seconds(tohour(P5_9_1) + tominute(P5_9_2)))/60/60]
 # trimdata[, tripendtime:=as.numeric(seconds(tohour(P5_10_1) + tominute(P5_10_2)))/60/60]
-
-trimdata[, tripstarttime := clock_minutes(P5_9_1, P5_9_2)]
-trimdata[, tripendtime   := clock_minutes(P5_10_1, P5_10_2)]
 
 ## identify starts and ends of days
 setorder(trimdata, ID_SOC, P5_3, N_VIA)
@@ -151,27 +164,6 @@ ggplot(trimdata) +
   theme(legend.position = 'top') +
   labs(x='Duration (hours)',y='Number of people',fill='')
 }
-## school #################################
-school = subset(trimdata,destination=='School')
-school[, timepoints := Map(function(start, end) seq(start, end, by = 1),starttime, endtime)]
-overlapdensity = school[,table(unlist(timepoints))]
-plot(overlapdensity)
-
-schoolbyage <- data.table(
-  agegroup = rep(school$agegroup, times = lengths(school$timepoints)),
-  weight = rep(school$weight, times = lengths(school$timepoints)),
-  time = unlist(school$timepoints, use.names = FALSE)
-)
-profiles = dcast(schoolbyage[,sum(weight),by=.(time,agegroup)],formula=time~agegroup,value.var='V1',fill=0)
-sdcols = colnames(profiles)[-1]
-sapply(sdcols, function(x) sapply(sdcols, function(y)
-  sum(profiles[[x]]*profiles[[y]])/60/24/subset(popsizes, agegroup==y)$N
-))
-
-ggplot(schoolbyage) +
-  geom_histogram(aes(x=time/60,fill=agegroup),alpha=.3,position='identity')
-ggplot(school[!purpose%in%'Other',unlist(timepoints),by=purpose]) +
-  geom_histogram(aes(x=V1/60,fill=purpose),alpha=.3,position='identity')
 
 ## commerce #################################
 commerce = subset(trimdata,destination=='Commercial establishment, market, store, or shopping center')
@@ -219,7 +211,12 @@ ggplot(Office[!purpose%in%'Other',unlist(timepoints),by=purpose]) +
 ## all #################################
 destmap = c(`Transport hub`="Public transport hub or station",                     
             Home="Home",                           
-            School="School",                                                     
+            Preschool="Preschool",                                                     
+            Primary="Primary",                                                     
+            Secondary="Secondary",                                                     
+            `Upper secondary`="Upper secondary",                                                     
+            University="University",                                                     
+            # School="School",                                                     
             Commerce="Commercial establishment, market, store, or shopping center",
             Office="Office",
             `Another residence`="Another residence",
@@ -264,20 +261,22 @@ get_overlap = function(locale){
   list(totaloverlap, summat)
 }
 
-# school weights from https://en.www.inegi.org.mx/app/cuadroentidad/cdmx/2018/06/6_8
-schooldata = setDT(readODS::read_ods('data/schools.ods', sheet = 2))
-for(i in 1:nrow(schooldata))
-  cat(paste0(schooldata$Level[i],' & ',schooldata$Schools[i],' & ',schooldata$Classrooms[i],' \\\\\n '))
-meanval = schooldata[!Level%in%c('Total','Preescolar'), sum(`Rooms per school`*Schools)/sum(Schools)]
-
 # from https://www.inegi.org.mx/app/mapa/denue/default.aspx
 # https://en.www.inegi.org.mx/contenidos/app/denue/doc/que_es_el_denue.pdf
 buildingdata = readODS::read_ods('data/buildings.ods')
+schoolbuildings = subset(buildingdata, grepl('\\(61\\)',ACTIVIDAD))$TOTAL
+meanval = schooldata[!Level%in%c('Total'), sum(Classrooms*Schools)/sum(Schools)]
+schoolrooms = round(schooldata[!Level%in%c('Total'), Classrooms])
+
 n_venues = c(`Sport facility`	=	subset(buildingdata, grepl('\\(71394\\)',ACTIVIDAD))$TOTAL,
              `Religious site`	=	subset(buildingdata, grepl('\\(81321\\)',ACTIVIDAD))$TOTAL,
              Cultural	=	sum(subset(buildingdata, grepl('\\(71[1-2]\\)',ACTIVIDAD))$TOTAL),
              Restaurant	=	subset(buildingdata, grepl('\\(72251\\)',ACTIVIDAD))$TOTAL,
-             School	=	meanval*subset(buildingdata, grepl('\\(61\\)',ACTIVIDAD))$TOTAL,
+             Preschool	=	schoolrooms[1],
+             Primary	=	schoolrooms[2],
+             Secondary	=	schoolrooms[3],
+             `Upper secondary`	=	schoolrooms[4]+schoolrooms[5],
+             University	=	meanval,
              Commerce = subset(buildingdata, grepl('\\(46\\)',ACTIVIDAD))$TOTAL,
              Office = sum(subset(buildingdata, grepl('\\(5[1-6]\\)|\\(93\\)',ACTIVIDAD))$TOTAL),
              Factory = sum(subset(buildingdata, grepl('\\(3[1-3]\\)',ACTIVIDAD))$TOTAL),
@@ -309,7 +308,7 @@ for(x in names(n_venues)){ # unique(trimdata$newdest)
 
 mattab = do.call(rbind,matlisttosave)
 setnames(mattab,c('Var1','Var2','V1'),c('Who','Whom','value'))
-saveRDS(mattab, 'overlap.Rds')
+saveRDS(mattab, 'store/overlap.Rds')
 mattab[,sum(value),by=.(Who,locale)][,max(V1),by=locale]
 
 mattab = do.call(rbind,matlisttoplot)
@@ -429,13 +428,14 @@ modemap = c(`01`='Automóvil',
 
 pt = c('02','05','06','08','10','11','12','13','15','18')
 
-trimdata[, starttime := clock_minutes(P5_9_1, P5_9_2)]
-trimdata[, endtime   := clock_minutes(P5_10_1, P5_10_2)]
-# trimdata[,starttime:=as.numeric(seconds(tohour(P5_9_1) + tominute(P5_9_2)))/60/60]
-# trimdata[,endtime:=as.numeric(seconds(tohour(P5_10_1) + tominute(P5_10_2)))/60/60]
-trimdata[endtime<starttime,endtime:=endtime+1440]
-trimdata[,duration:=endtime-starttime]
-ptdata = subset(trimdata,duration>0)
+trimdatapt = copy(trimdata)
+trimdatapt[, starttime := clock_minutes(P5_9_1, P5_9_2)]
+trimdatapt[, endtime   := clock_minutes(P5_10_1, P5_10_2)]
+# trimdatapt[,starttime:=as.numeric(seconds(tohour(P5_9_1) + tominute(P5_9_2)))/60/60]
+# trimdatapt[,endtime:=as.numeric(seconds(tohour(P5_10_1) + tominute(P5_10_2)))/60/60]
+trimdatapt[endtime<starttime,endtime:=endtime+1440]
+trimdatapt[,duration:=endtime-starttime]
+ptdata = subset(trimdatapt,duration>0)
 
 # matlist=list()
 localemats = list()
@@ -468,9 +468,9 @@ ptdata[,lapply(.SD,function(x)lapply(.SD,function(y)sum(y==1&x==1))),.SDcols = s
 
 ## trip stage data ######################
 
-transdata = setDT(read.dbf('bd_eod_2017_dbf/TTRANSPORTE.DBF'))
+transdata = setDT(read.dbf('data/bd_eod_2017_dbf/TTRANSPORTE.DBF'))
 ##!! endtime does not always match. therefore use start time only.
-transdata[trimdata,on='ID_VIA',c('starttime','firstendtime','agegroup','weight'):=.(i.starttime, i.endtime, i.agegroup,i.weight)]
+transdata[trimdatapt,on='ID_VIA',c('starttime','firstendtime','agegroup','weight'):=.(i.starttime, i.endtime, i.agegroup,i.weight)]
 transdata[,rowid:=1:nrow(transdata)]
 transdata[,anypt:=any(P5_14%in%pt),by=ID_VIA]
 transdata[,hr:=as.numeric(seconds(tohour(P5_16_1_1)))/60/60, by=P5_16_1_1]
@@ -551,7 +551,7 @@ for(x in pt){
 summat = setDT(do.call(rbind,matsbyday))
 finalmat = summat[,sum(value),by=.(Var1,Var2,day)]
 setnames(finalmat,c('Var1','Var2','V1'),c('Who','Whom','value'))
-saveRDS(finalmat,file='ptoverlap.Rds')
+saveRDS(finalmat,file='store/ptoverlap.Rds')
 
 summat = setDT(do.call(rbind,localemats))
 finalmat = summat[,sum(V1),by=.(Var1,Var2)]
@@ -566,15 +566,15 @@ ggsave(ptoverlap, filename='figures/ptoverlap.png', width=7)
 
 ## time spent commuting ################
 
-summary(subset(trimdata, purpose=='Going to work'&P5_3==1)$duration)
-summary(subset(trimdata, purpose=='Going to work'&P5_3==2)$duration)
-nrow(subset(trimdata, purpose=='Going to work'&P5_3==1))
-nrow(subset(trimdata, purpose=='Going to work'&P5_3==2))
+summary(subset(trimdatapt, purpose=='Going to work'&P5_3==1)$duration)
+summary(subset(trimdatapt, purpose=='Going to work'&P5_3==2)$duration)
+nrow(subset(trimdatapt, purpose=='Going to work'&P5_3==1))
+nrow(subset(trimdatapt, purpose=='Going to work'&P5_3==2))
 
-summary(subset(trimdata, newpur=='work'&P5_3==1)$duration)
-summary(subset(trimdata, newpur=='work'&P5_3==2)$duration)
-length(subset(trimdata, newpur=='work'&P5_3==1)$duration)
-length(subset(trimdata, newpur=='work'&P5_3==2)$duration)
+summary(subset(trimdatapt, newpur=='work'&P5_3==1)$duration)
+summary(subset(trimdatapt, newpur=='work'&P5_3==2)$duration)
+length(subset(trimdatapt, newpur=='work'&P5_3==1)$duration)
+length(subset(trimdatapt, newpur=='work'&P5_3==2)$duration)
 
 # For example, in Mexico City, the average number of hours spent working in a weekday is 8.5 (IQR 6.8--10.5, N=74,696) whereas for Mexico as a whole it is 7.2 (IQR 5--9, N=42,414).
 # In Mexico City, the average number of hours spent working on a Saturday is 8.1 (IQR 5.9--10.3, N=37,916) whereas for Mexico as a whole (considering the whole weekend) it is 5.2 (IQR 4--7.5, N=28,306).
