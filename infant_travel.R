@@ -75,6 +75,11 @@ children[,attendschool:=ifelse(age>2,rbinom(1,p=fractionschool,size=1),0),by=ids
 # Bachillerato tecnológico y niveles equivalentes	15–17	Technical upper secondary and equivalent programmes
 schoolallocs = rep(c('Preschool','Primary','Secondary','Upper secondary','University'),c(6,6,3,3,100))
 staffalloc = schooldata$Staff[-1]/sum(schooldata$Staff[-1])
+# two types of upper secondary
+staffalloc[4] = sum(staffalloc[4:5])
+##!! need something for university, or leave it as 0, as workers in universities probably don't call them 'schools'
+uniweight = with(trimdata[destination%in%c(schoolallocs)&purpose=='Going to study'&P5_3==1,],sum(destination=='University')/length(destination))
+staffalloc[5] = 0
 cdmx = subset(enrolment, Entidad.federativa=='Ciudad de México'&Sexo=='Total'&Grupos.de.edad!='Total'&Condición.de.asistencia.escolar%in%c('Población de 3 años y más','Asiste a la escuela'))
 # studentweights
 trimdem[,minage:=min(age),by=ID_HOG]
@@ -83,7 +88,7 @@ trimdata[trimdem,on='ID_SOC','minage':=i.minage]
 # a person who goes to study goes to their own age-allocated school
 trimdata[destination=='School'&purpose=='Going to study',destination:=schoolallocs[age+1],by=age]
 # a person who is working is allocated proportional to school staff (omitting university)
-trimdata[destination=='School'&purpose%in%c('Going to work','Running an errand or handling administrative business'),destination:=sample(unique(schoolallocs),prob = staffalloc,size=1)]
+trimdata[destination=='School'&purpose%in%c('Going to work','Running an errand or handling administrative business'),destination:=sample(unique(schoolallocs),prob = staffalloc,size=1),by=ID_SOC]
 # a person who is taking someone else goes to the school of the youngest person in the household
 # all other activities also go with the youngest member of the household. (might be useful to identify university-aged students who live with both parents and younger siblings.)
 trimdata[destination=='School',destination:=schoolallocs[minage+1],by=minage] # &purpose=='Dropping off or picking up someone'
@@ -104,6 +109,8 @@ imputed_schooltrips[,purpose:=ifelse(variable=='outid','Going to study','Going h
 imputed_schooltrips[,destination:=ifelse(variable=='outid','Preschool','Home'),by=variable]
 imputed_schooltrips$variable <- NULL
 imputed_schooltrips2 = copy(trimdata[match(imputed_schooltrips$ID_VIA, trimdata$ID_VIA),])
+# the child is collected at the end of the trip to collect them
+imputed_schooltrips2[,c('tripstarttime','tripendtime'):=.(tripendtime, 2*tripendtime-tripstarttime)]
 imputed_schooltrips2$ID_SOC =  imputed_schooltrips$ID_SOC
 imputed_schooltrips2$age =  imputed_schooltrips$age
 imputed_schooltrips2$weight =  imputed_schooltrips$weight
@@ -130,7 +137,7 @@ imputed_trips2$EDAD <- imputed_trips2$SEXO <- imputed_trips2$minage <- NA
 imputed_trips2$adult_ID_SOC <- imputed_trips2$i.age <- imputed_trips2$i.weight <- NULL
 # cut out blocked trips
 imputed_trips2[blocktime,on='ID_SOC',c('min','max'):=.(V1,V2)]
-imputed_trips3 = subset(imputed_trips2, is.na(min) | tripstarttime > max | tripendtime < min)
+imputed_trips3 = subset(imputed_trips2, is.na(min) | tripstarttime > max | tripendtime < min | P5_3==2)
 imputed_trips3$min <- imputed_trips3$max <- NULL
 
 setcolorder(imputed_trips3, colnames(imputed_schooltrips2))
@@ -139,6 +146,8 @@ all_imputed = rbind(imputed_schooltrips2, imputed_trips3)
 setorder(all_imputed, ID_SOC, tripstarttime)
 
 nvialevels = levels(trimdata$N_VIA)
-all_imputed[,N_VIA:=nvialevels[1:length(N_VIA)],by=ID_SOC]
+# all_imputed[,N_VIA:=nvialevels[1:length(N_VIA)],by=ID_SOC]
+setorder(all_imputed, ID_SOC, P5_3, tripstarttime)
+all_imputed[, N_VIA := seq_len(.N), by=.(ID_SOC, P5_3)]
 
 trimdata = rbind(trimdata,all_imputed)
