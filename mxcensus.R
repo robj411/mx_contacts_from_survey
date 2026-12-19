@@ -4,7 +4,7 @@ library(viridis)
 library(mgcv)
 
 ## data ############################
-mxcensus = setDT(read.csv('Censo2020_CPV_CB_Personas_ejemplo_csv.CSV'))
+mxcensus = setDT(read.csv('data/Censo2020_CPV_CB_Personas_ejemplo_csv.CSV'))
 
 # summarise hh size distribution
 mxcensus[,hhsize:=.N, by=ID_VIV]
@@ -18,7 +18,7 @@ cendata[,agegroup:=as.character(cut(EDAD, c(seq(0,maxage,by=5),max(cendata$EDAD)
 # summarise age distribution by group
 popsizes = cendata[,.(.N,min(EDAD)),by=agegroup]
 setorder(popsizes, V2)
-saveRDS(popsizes,'cenpopsizes.Rds')
+saveRDS(popsizes,'store/cenpopsizes.Rds')
 setorder(cendata,EDAD)
 
 ## household contacts #######################
@@ -43,5 +43,5 @@ hhplot <- ggplot(mattoplot) +
 
 ggsave(hhplot, filename='figures/hhcensus.png')
 setnames(mattoplot,c('agegroup80','variable'),c('Who','Whom'))
-saveRDS(mattoplot, file='hhcontacts.Rds')
+saveRDS(mattoplot, file='store/hhcontacts.Rds')
 

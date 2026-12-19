@@ -4,7 +4,7 @@ library(survey)
 
 set.seed(0) 
 
-enut = setDT(read.csv('enut_2024_bd_csv (1)/tmodulo.csv'))
+enut = setDT(read.csv('data/enut_2024_bd_csv/tmodulo.csv'))
 enut[,weight:=FAC_PER/mean(FAC_PER)]
 enut[,age:=factonum(EDAD_V),by=EDAD_V]
 enut[,agegroup:=cut(age, agecuts, include.lowest=T)]
@@ -184,7 +184,7 @@ timeusemodel = ggplot(do.call(rbind,hourslist), aes(EDAD_V, mean,
 ggsave(timeusemodel, filename='figures/timeusemodel.png',height=11)
 allratios = setDT(do.call(rbind,ratiolist))
 allratios$agegroup = agelabels[allratios$agegroup]
-saveRDS(allratios,file='timeratios.Rds')
+saveRDS(allratios,file='store/timeratios.Rds')
 
 meaniqrratios = allratios[,c(.(mean=mean(value)), 
                           as.list(quantile(value,probs=c(.25,.5,.75)))),by=.(agegroup,day,activity)]
