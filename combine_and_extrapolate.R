@@ -33,7 +33,7 @@ extraratio <- rbind(infantsratio, childrenratio, timeratios)
 
 # assign all educational locations to school
 overlap[locale%in%c(schoolallocs),locale:='School']
-alloverlap = overlap[,value:=sum(value),by=.(Who,Whom,day,locale)]
+alloverlap <- overlap[, .(value = sum(value)), by=.(Who, Whom, day, locale)]
   
 # align age groups
 alloverlap[Who=='(95,97]',Who:='(95,100]']
