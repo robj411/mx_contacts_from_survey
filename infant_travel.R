@@ -73,7 +73,9 @@ children[,attendschool:=ifelse(age>2,rbinom(1,p=fractionschool,size=1),0),by=ids
 # Secundaria	12–14	Lower secondary
 # Bachillerato general	15–17	General upper secondary
 # Bachillerato tecnológico y niveles equivalentes	15–17	Technical upper secondary and equivalent programmes
-schoolallocs = rep(c('Preschool','Primary','Secondary','Upper secondary','University'),c(6,6,3,3,100))
+schooltypes = c('Preschool','Primary','Secondary','Upper secondary','University')
+saveRDS(schooltypes,'store/schooltypes.Rds')
+schoolallocs = rep(schooltypes,c(6,6,3,3,100))
 staffalloc = schooldata$Staff[-1]/sum(schooldata$Staff[-1])
 # two types of upper secondary
 staffalloc[4] = sum(staffalloc[4:5])

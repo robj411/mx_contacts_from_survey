@@ -1,3 +1,12 @@
+source('common_vars_and_functions.R')
+
+
+contactmatrix = readRDS('store/contactmatrices.Rds')
+pop17 = readRDS('store/pop17.Rds')
+newagelabels = pop17$newage
+location_weight_samples = readRDS('store/location_weight_samples.Rds')
+nsamples = nrow(location_weight_samples)
+
 conmat = list()
 conmat$other = read.csv('data/conmat/MEX_other_2015.csv')
 conmat$work = read.csv('data/conmat/MEX_work_2015.csv')
@@ -22,9 +31,9 @@ conhomeav = sum(conhometotal*pop17$V1)/sum(pop17$V1)
 conalltotal = apply(conmat$all[,-1],2,sum)
 conallav = sum(conalltotal*pop17$V1)/sum(pop17$V1)
 
-
-popsizes[agegroup=='(75,80]',newage:='(80,119]']
-pop16 = popsizes[,sum(N),by=newage]
+pop17tmp = copy(pop17)
+pop17tmp[newage=='(75,80]',newage:='(80,119]']
+pop16 = pop17tmp[,sum(V1),by=newage]
 
 premhometotal = apply(prem$home, 1, sum)
 premhomeav = sum(premhometotal*pop16$V1)/sum(pop16$V1)
@@ -82,12 +91,6 @@ print(round(summary(qassortativity),3))
 ggplot() +
   geom_histogram(aes(x=qassortativity)) +
   geom_vline(aes(xintercept = compareq))
-
-ggplot(data.frame(x=hh_fraction,y=qassortativity)) +
-  geom_point(aes(x=x,y=y)) +
-  theme_bw(base_size = 15) +
-  labs(x='Fraction of contacts in home',y='Q-index of age assortativity')
-
 
 ## seir ###########################################
 epidemic <- list()
@@ -282,7 +285,6 @@ print(ggplot(contactmatrix[[i]]) +
               strip.background = element_rect(fill='white'),
               panel.background = element_rect(fill = '#440154'),
               panel.grid = element_blank()))
-hh_fraction[quantiles]
 
 library(patchwork)
 plot_matrix <- function(mat, title, show_axes = TRUE) {

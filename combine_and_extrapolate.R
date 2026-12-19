@@ -32,7 +32,8 @@ extraratio <- rbind(infantsratio, childrenratio, timeratios)
 # alloverlap = rbind(infantsoverlap, overlap) # , ptoverlap
 
 # assign all educational locations to school
-overlap[locale%in%c(schoolallocs),locale:='School']
+schooltypes = readRDS('store/schooltypes.Rds')
+overlap[locale%in%schooltypes,locale:='School']
 alloverlap <- overlap[, .(value = sum(value)), by=.(Who, Whom, day, locale)]
   
 # align age groups
@@ -54,6 +55,7 @@ hhcontacts = hh[,sum(value),by=Who]
 stopifnot(identical(as.character(hhcontacts$Who),
                     as.character(pop17$newage)))
 popavhh = sum(hhcontacts$V1*pop17$V1)/sum(pop17$V1)
+saveRDS(pop17,'store/pop17.Rds')
 
 # joining objects
 localemap = c(`Transport hub`='Commuting',
@@ -102,6 +104,7 @@ location_weight_samples = as.data.frame(sapply(allplaces, function(x) draw_multi
 bounds <- qlogis(c(0.30, 0.80))
 hh_fraction <- plogis(rnorm(nsamples,mean = mean(bounds),sd   = diff(bounds) / (2 * qnorm(0.975))))
 location_weight_samples$Household = hh_fraction
+saveRDS(location_weight_samples, 'store/location_weight_samples.Rds')
 
 contactmatrix <- list()
 for(i in 1:nsamples){
@@ -157,7 +160,7 @@ for(i in 1:nsamples){
   # setorder(cm, Who, Whom)
   contactmatrix[[i]] = cm
 }
-
+saveRDS(contactmatrix,'store/contactmatrices.Rds')
 for(i in 1:20)
 print(ggplot(contactmatrix[[i]]) +
   geom_tile(aes(x=factor(Who,levels=newagelabels),y=factor(Whom,levels=newagelabels),fill=log(V1))) +
