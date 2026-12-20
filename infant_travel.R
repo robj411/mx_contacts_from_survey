@@ -1,41 +1,9 @@
 
 set.seed(2)
-## investigate a few households with young children #########################
-under5 = subset(demdata,age<6)$ID_HOG
-from5to20 = subset(demdata,age>5&age<20)$ID_HOG
-withunder5 = subset(demdata,ID_HOG%in%under5)$ID_SOC
-onlywithunder5 = subset(demdata,ID_HOG%in%under5&!ID_HOG%in%from5to20)$ID_SOC
-
-subset(trimdata,ID_SOC%in%onlywithunder5 & purpose=='Dropping off or picking up someone')
-subset(trimdata,ID_SOC%in%onlywithunder5 )
-subset(trimdata,ID_SOC%in%withunder5 )
-
-subset(demdata,ID_SOC==54)
-subset(demdata,ID_HOG==20)
-subset(trimdata,ID_SOC%in%53:55)
-
-subset(demdata,ID_SOC==105)
-subset(demdata,ID_HOG==39)
-subset(trimdata,ID_SOC%in%105:107)
-
-subset(demdata,ID_SOC==339)
-subset(demdata,ID_HOG==126)
-subset(trimdata,ID_SOC%in%338:340)
-
-subset(demdata,ID_SOC==424)
-subset(demdata,ID_HOG==150)
-subset(trimdata,ID_SOC%in%423:426)
-
-sum(demdata$age<6)
-
-## read in school enrolment data ###################################
-enrolment = read.csv('data/school_enrolment_age.csv', fileEncoding='latin1')
-enrolment$DATA = as.numeric(enrolment$DATA)
-cdmx = subset(enrolment, Entidad.federativa=='Ciudad de México'&Sexo=='Total'&Grupos.de.edad=='03-05 años'&Condición.de.asistencia.escolar%in%c('No asiste a la escuela','Asiste a la escuela'))
-fractionschool = subset(cdmx, Condición.de.asistencia.escolar=='Asiste a la escuela')$DATA/sum(cdmx$DATA)
 
 ## summarise information for households with young children #####################
 # households with under 6
+under5 = subset(trimdem,age<6&!ID_SOC%in%excluded_children)$ID_HOG
 hh6 <- subset(trimdem,ID_HOG%in%under5)
 hh6[,size:=.N,by=ID_HOG]
 hh6[,idsoc:=ID_SOC]
@@ -47,7 +15,7 @@ hh6[is.na(week_worker),week_worker:=F]
 hh6[is.na(sat_worker),sat_worker:=F]
 hh6[,workingdays:=week_worker+sat_worker]
 hh6[,nworkers:=sum(workingdays>0,na.rm=T),by=ID_HOG]
-adult_age_cutoff = 19
+adult_age_cutoff = 15
 hh6[,adults:=sum(age>adult_age_cutoff,na.rm=T),by=ID_HOG]
 hh6[,all_adults:=paste0(as.character(idsoc)[age>adult_age_cutoff],collapse='.'),by=ID_HOG]
 hh6[,candidate_adults:=paste0(as.character(idsoc)[workingdays==0&age>adult_age_cutoff],collapse='.'),by=ID_HOG]
@@ -56,6 +24,7 @@ hh6[,weekend_adults:=paste0(as.character(idsoc)[sat_worker==F&age>adult_age_cuto
 
 ## allocate all children to one adult in the household per day #####################
 children = subset(hh6,age<6&adults>0)
+print(nrow(subset(hh6,age<6&adults==0)))
 children[candidate_adults==''&weekday_adults==''&weekend_adults=='', adult:=sample(strsplit(all_adults,'\\.')[[1]],1),by=ID_HOG]
 children[candidate_adults!='', adult:=sample(strsplit(candidate_adults,'\\.')[[1]],1),by=ID_HOG]
 children[!is.na(candidate_adults), c('week_adult','weekend_adult'):=as.integer(adult)]
@@ -63,43 +32,15 @@ children[is.na(week_adult)&weekday_adults!='', week_adult:=as.integer(sample(str
 children[is.na(weekend_adult)&weekend_adults!='', weekend_adult:=as.integer(sample(strsplit(weekend_adults,'\\.')[[1]],1)),by=ID_HOG]
 children[is.na(week_adult), week_adult:=weekend_adult]
 children[is.na(weekend_adult), weekend_adult:=week_adult]
-subset(children, is.na(week_adult)|is.na(weekend_adult))
+# subset(children, is.na(week_adult)|is.na(weekend_adult))
 children[,attendschool:=ifelse(age>2,rbinom(1,p=fractionschool,size=1),0),by=idsoc]
 
-## assign all school trips to a type of school ###################################
-# using the following translations and age groups:
-# Preescolar	3–5	Preschool
-# Primaria	6–11	Primary
-# Secundaria	12–14	Lower secondary
-# Bachillerato general	15–17	General upper secondary
-# Bachillerato tecnológico y niveles equivalentes	15–17	Technical upper secondary and equivalent programmes
-schooltypes = c('Preschool','Primary','Secondary','Upper secondary','University')
-saveRDS(schooltypes,'store/schooltypes.Rds')
-schoolallocs = rep(schooltypes,c(6,6,3,3,100))
-staffalloc = schooldata$Staff[-1]/sum(schooldata$Staff[-1])
-# two types of upper secondary
-staffalloc[4] = sum(staffalloc[4:5])
-##!! need something for university, or leave it as 0, as workers in universities probably don't call them 'schools'
-uniweight = with(trimdata[destination%in%c(schoolallocs)&purpose=='Going to study'&P5_3==1,],sum(destination=='University')/length(destination))
-staffalloc[5] = 0
-cdmx = subset(enrolment, Entidad.federativa=='Ciudad de México'&Sexo=='Total'&Grupos.de.edad!='Total'&Condición.de.asistencia.escolar%in%c('Población de 3 años y más','Asiste a la escuela'))
-# studentweights
-trimdem[,minage:=min(age),by=ID_HOG]
-
-trimdata[trimdem,on='ID_SOC','minage':=i.minage]
-# a person who goes to study goes to their own age-allocated school
-trimdata[destination=='School'&purpose=='Going to study',destination:=schoolallocs[age+1],by=age]
-# a person who is working is allocated proportional to school staff (omitting university)
-trimdata[destination=='School'&purpose%in%c('Going to work','Running an errand or handling administrative business'),destination:=sample(unique(schoolallocs),prob = staffalloc,size=1),by=ID_SOC]
-# a person who is taking someone else goes to the school of the youngest person in the household
-# all other activities also go with the youngest member of the household. (might be useful to identify university-aged students who live with both parents and younger siblings.)
-trimdata[destination=='School',destination:=schoolallocs[minage+1],by=minage] # &purpose=='Dropping off or picking up someone'
 
 ## copy trips for under 5s ##############################
 ## school
 subset(children,attendschool==1)$ID_SOC
 schooltrip_households = subset(children,attendschool==1)[,.(ID_HOG,ID_SOC,age,weight)]
-plot(table(subset(trimdata,destination=='Preschool'&purpose=='Dropping off or picking up someone'&P5_3==1)$tripendtime/60))
+# plot(table(subset(trimdata,destination=='Preschool'&purpose=='Dropping off or picking up someone'&P5_3==1)$tripendtime/60))
 outward_tripids = subset(trimdata,destination=='Preschool'&purpose=='Dropping off or picking up someone'&P5_3==1&tripendtime/60<12)
 return_tripids = subset(trimdata,destination=='Preschool'&purpose=='Dropping off or picking up someone'&P5_3==1&tripendtime/60>=12)
 unhog = unique(schooltrip_households$ID_HOG)

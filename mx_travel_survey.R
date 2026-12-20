@@ -9,7 +9,7 @@ source('common_vars_and_functions.R')
 demdata = setDT(read.dbf('data/bd_eod_2017_dbf/TSDEM.DBF'))
 demdata[,age:=factonum(EDAD),by=EDAD]
 ptoexclude = subset(demdata,age==99)$ID_SOC
-demdata = subset(demdata,age<99)
+# demdata = subset(demdata,age<99)
 
 agecuts = c(seq(0,95,by=5),97)
 demdata[,agegroup:=cut(age, agecuts, include.lowest=T)]
@@ -22,8 +22,15 @@ data = setDT(read.dbf('data/bd_eod_2017_dbf/TVIAJE.DBF'))
 ## people to exclude due to missing time info or age
 pdtoexclude = c(unique(subset(data, P5_9_1==99|P5_10_1==99)$ID_SOC), ptoexclude)
 
+# exclude under 6s in households with excluded adults
+households_to_exclude = subset(demdata, ID_SOC%in%pdtoexclude)$ID_HOG
+
+excluded_children = subset(demdata, ID_HOG%in%households_to_exclude&age<6)$ID_SOC
+pdtoexclude = c(excluded_children, pdtoexclude)
 
 ## demography with exclusion #########################
+
+# do weights and exclusion
 
 excluded = subset(demdata, ID_SOC%in%pdtoexclude)
 included = subset(demdata, !ID_SOC%in%pdtoexclude)
@@ -91,6 +98,43 @@ trimdata[, tripendtime   := clock_minutes(P5_10_1, P5_10_2)]
 schooldata = setDT(readODS::read_ods('data/schools.ods', sheet = 2))
 for(i in 1:nrow(schooldata))
   cat(paste0(schooldata$Level[i],' & ',schooldata$Staff[i],' & ',schooldata$Schools[i],' & ',schooldata$Classrooms[i],' \\\\\n '))
+
+## read in school enrolment data ###################################
+enrolment = read.csv('data/school_enrolment_age.csv', fileEncoding='latin1')
+enrolment$DATA = as.numeric(enrolment$DATA)
+cdmx = subset(enrolment, Entidad.federativa=='Ciudad de México'&Sexo=='Total'&Grupos.de.edad=='03-05 años'&Condición.de.asistencia.escolar%in%c('No asiste a la escuela','Asiste a la escuela'))
+fractionschool = subset(cdmx, Condición.de.asistencia.escolar=='Asiste a la escuela')$DATA/sum(cdmx$DATA)
+
+## assign all school trips to a type of school ###################################
+set.seed(3)
+trimdem[,minage:=min(age),by=ID_HOG]
+trimdata[trimdem,on='ID_SOC','minage':=i.minage]
+
+# using the following translations and age groups:
+# Preescolar	3–5	Preschool
+# Primaria	6–11	Primary
+# Secundaria	12–14	Lower secondary
+# Bachillerato general	15–17	General upper secondary
+# Bachillerato tecnológico y niveles equivalentes	15–17	Technical upper secondary and equivalent programmes
+schooltypes = c('Preschool','Primary','Secondary','Upper secondary','University')
+saveRDS(schooltypes,'store/schooltypes.Rds')
+schoolallocs = rep(schooltypes,c(6,6,3,3,100))
+staffalloc = schooldata$Staff[-1]/sum(schooldata$Staff[-1])
+# two types of upper secondary
+staffalloc[4] = sum(staffalloc[4:5])
+##!! need something for university, or leave it as 0, as workers in universities probably don't call them 'schools'
+uniweight = with(trimdata[destination%in%c(schoolallocs)&purpose=='Going to study'&P5_3==1,],sum(destination=='University')/length(destination))
+staffalloc[5] = 0
+cdmx = subset(enrolment, Entidad.federativa=='Ciudad de México'&Sexo=='Total'&Grupos.de.edad!='Total'&Condición.de.asistencia.escolar%in%c('Población de 3 años y más','Asiste a la escuela'))
+
+# a person who goes to study goes to their own age-allocated school
+trimdata[destination=='School'&purpose=='Going to study',destination:=schoolallocs[age+1],by=age]
+# a person who is working is allocated proportional to school staff (omitting university)
+trimdata[destination=='School'&purpose%in%c('Going to work','Running an errand or handling administrative business'),destination:=sample(unique(schoolallocs),prob = staffalloc,size=1),by=ID_SOC]
+# a person who is taking someone else goes to the school of the youngest person in the household
+# all other activities also go with the youngest member of the household. (might be useful to identify university-aged students who live with both parents and younger siblings.)
+trimdata[destination=='School',destination:=schoolallocs[minage+1],by=minage] # &purpose=='Dropping off or picking up someone'
+
 
 
 source('infant_travel.R')
