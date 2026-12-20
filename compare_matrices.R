@@ -1,11 +1,18 @@
 source('common_vars_and_functions.R')
 
+paramfile = 'store/location_weight_samples.Rds'
+pop17file = 'store/pop17.Rds'
+cmfile = 'store/contactmatrices.Rds'
 
-contactmatrix = readRDS('store/contactmatrices.Rds')
-pop17 = readRDS('store/pop17.Rds')
-newagelabels = pop17$newage
-location_weight_samples = readRDS('store/location_weight_samples.Rds')
-nsamples = nrow(location_weight_samples)
+if(any(!file.exists(c(pop17file, cmfile, paramfile)))){
+  source('combine_and_extrapolate.R')
+}else{
+  contactmatrix = readRDS(cmfile)
+  pop17 = readRDS(pop17file)
+  newagelabels = pop17$newage
+  location_weight_samples = readRDS(paramfile)
+  nsamples = nrow(location_weight_samples)
+}
 
 conmat = list()
 conmat$other = read.csv('data/conmat/MEX_other_2015.csv')

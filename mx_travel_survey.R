@@ -90,7 +90,7 @@ trimdata[, tripendtime   := clock_minutes(P5_10_1, P5_10_2)]
 # school weights from https://en.www.inegi.org.mx/app/cuadroentidad/cdmx/2018/06/6_8
 schooldata = setDT(readODS::read_ods('data/schools.ods', sheet = 2))
 for(i in 1:nrow(schooldata))
-  cat(paste0(schooldata$Level[i],' & ',schooldata$Schools[i],' & ',schooldata$Classrooms[i],' \\\\\n '))
+  cat(paste0(schooldata$Level[i],' & ',schooldata$Staff[i],' & ',schooldata$Schools[i],' & ',schooldata$Classrooms[i],' \\\\\n '))
 
 
 source('infant_travel.R')

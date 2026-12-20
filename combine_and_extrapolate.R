@@ -1,17 +1,29 @@
 library(data.table)
 library(ggplot2)
 
-# source('mx_timeuse_survey.R')
-# source('mx_travel_survey.R')
-# source('mxcensus.R')
+# ptoverlapfile = 'store/ptoverlap.Rds'
+overlapfile = 'store/overlap.Rds'
+timeratiofile = 'store/timeratios.Rds'
+hhfile = 'store/hhcontacts.Rds'
+hhpopsizesfile = 'store/cenpopsizes.Rds'
+
+# create files if they don't exist
+if(!file.exists(overlapfile))
+  source('mx_travel_survey.R')
+  
+if(!file.exists(timeratiofile))
+  source('mx_timeuse_survey.R')
+
+if(any(!file.exists(c(hhfile, hhpopsizesfile))))
+  source('mxcensus.R')
 
 # open saved files
-# ptoverlap = readRDS('store/ptoverlap.Rds')
-overlap = readRDS('store/overlap.Rds')
-timeratios = readRDS('store/timeratios.Rds')
+# ptoverlap = readRDS(ptoverlapfile)
+overlap = readRDS(overlapfile)
+timeratios = readRDS(timeratiofile)
+hh = readRDS(hhfile)
+popsizes = readRDS(hhpopsizesfile)
 setnames(timeratios,'value','timeweight')
-hh = readRDS('store/hhcontacts.Rds')
-popsizes = readRDS('store/cenpopsizes.Rds')
 ages_to_keep = popsizes$agegroup[popsizes$V2<=80]
 ages_to_group = popsizes$agegroup[popsizes$V2>80]
 
@@ -23,13 +35,6 @@ childrenratio <- copy(youngest)
 infantsratio[, agegroup := "[0,5]"]
 childrenratio[, agegroup := "(5,10]"]
 extraratio <- rbind(infantsratio, childrenratio, timeratios)
-
-# create youngest age group - overlap
-# infantsoverlap = subset(overlap,locale=='School'&Who=='(5,10]'&Who==Whom)
-# infantsoverlap[,Who := '[0,5]']
-# infantsoverlap[,Whom := '[0,5]']
-# ptoverlap$locale <- 'Public transport'
-# alloverlap = rbind(infantsoverlap, overlap) # , ptoverlap
 
 # assign all educational locations to school
 schooltypes = readRDS('store/schooltypes.Rds')

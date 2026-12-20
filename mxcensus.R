@@ -4,7 +4,7 @@ library(viridis)
 library(mgcv)
 
 ## data ############################
-mxcensus = setDT(read.csv('data/Censo2020_CPV_CB_Personas_ejemplo_csv.CSV'))
+mxcensus = setDT(read.csv('data/Censo2020_clasificaciones_CPV_csv/Censo2020_CPV_CB_Personas_ejemplo_csv.CSV'))
 
 # summarise hh size distribution
 mxcensus[,hhsize:=.N, by=ID_VIV]
