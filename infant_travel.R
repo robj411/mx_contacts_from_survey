@@ -93,4 +93,3 @@ nvialevels = levels(trimdata$N_VIA)
 setorder(all_imputed, ID_SOC, P5_3, tripstarttime)
 all_imputed[, N_VIA := seq_len(.N), by=.(ID_SOC, P5_3)]
 
-trimdata = rbind(trimdata,all_imputed)

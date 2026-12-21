@@ -48,8 +48,6 @@ trimdem[,weight:=newfactor/factornorm]
 popsizes = trimdem[!ID_SOC%in%pdtoexclude,.N,by=agegroup]
 popweights = trimdem[!ID_SOC%in%pdtoexclude,sum(weight),by=agegroup]
 
-
-## process travel data ###############################
 data[trimdem,on=.(ID_SOC),'weight':=i.weight]
 trimdata = subset(data,!ID_SOC%in%pdtoexclude)
 
@@ -139,10 +137,12 @@ trimdata[destination=='School',destination:=schoolallocs[minage+1],by=minage] # 
 
 source('infant_travel.R')
 
+trips_to_analyse = rbind(trimdata,all_imputed)
+
 #################################################################
 
-originns = trimdata[,.N, by = origin]
-destinationns = trimdata[,.N, by = destination]
+originns = trips_to_analyse[,.N, by = origin]
+destinationns = trips_to_analyse[,.N, by = destination]
 for(i in 1:length(locations)){
   cat(locations[i])
   cat(' & ')
@@ -151,7 +151,7 @@ for(i in 1:length(locations)){
   cat(subset(destinationns,destination==locations[i])$N)
   cat(' \\\\\n ')
 }
-purns = trimdata[,.N, by = purpose]
+purns = trips_to_analyse[,.N, by = purpose]
 for(i in 1:length(purposes)){
   cat(purposes[i])
   cat(' & ')
@@ -159,12 +159,12 @@ for(i in 1:length(purposes)){
   cat(' \\\\\n ')
 }
 
-with(trimdata, table(origin, destination))
-with(trimdata, table(purpose, destination))
-trimdata[,agegroup:=cut(age, agecuts,labels=agelabels, include.lowest=T)]
-# trimdata[,agegroup5:=cut(age, agecuts5, include.lowest=T)]
+with(trips_to_analyse, table(origin, destination))
+with(trips_to_analyse, table(purpose, destination))
+trips_to_analyse[,agegroup:=cut(age, agecuts,labels=agelabels, include.lowest=T)]
+# trips_to_analyse[,agegroup5:=cut(age, agecuts5, include.lowest=T)]
 
-subdata = subset(trimdata,!destination%in%c('Don’t know')&!purpose%in%c('Don’t know')&!origin%in%c('Don’t know'))
+subdata = subset(trips_to_analyse,!destination%in%c('Don’t know')&!purpose%in%c('Don’t know')&!origin%in%c('Don’t know'))
 
 ggplot(reshape2::melt(with(subset(subdata,purpose!='Going home'), table(purpose, destination)))) + 
   geom_tile(aes(x=purpose,y=destination,fill=log(value))) +
@@ -175,33 +175,33 @@ ggplot(reshape2::melt(with(subdata, table(origin, destination)))) +
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
 
 ##########################################################
-trimdata[,tripspp:=.N,by=ID_SOC]
-trimdata[,tripsppperday:=.N,by=.(P5_3,ID_SOC)]
-subset(trimdata,tripsppperday>3)
+trips_to_analyse[,tripspp:=.N,by=ID_SOC]
+trips_to_analyse[,tripsppperday:=.N,by=.(P5_3,ID_SOC)]
+subset(trips_to_analyse,tripsppperday>3)
 
-trimdata[,nidvia:=.N,by=ID_VIA]
+trips_to_analyse[,nidvia:=.N,by=ID_VIA]
 
-# trimdata[, tripstarttime:=as.numeric(seconds(tohour(P5_9_1) + tominute(P5_9_2)))/60/60]
-# trimdata[, tripendtime:=as.numeric(seconds(tohour(P5_10_1) + tominute(P5_10_2)))/60/60]
+# trips_to_analyse[, tripstarttime:=as.numeric(seconds(tohour(P5_9_1) + tominute(P5_9_2)))/60/60]
+# trips_to_analyse[, tripendtime:=as.numeric(seconds(tohour(P5_10_1) + tominute(P5_10_2)))/60/60]
 
 ## identify starts and ends of days
-setorder(trimdata, ID_SOC, P5_3, N_VIA)
-trimdata[,rowid:=1:nrow(trimdata)]
-trimdata[, starttime := tripendtime]
-trimdata[, endtime := shift(tripstarttime, type = "lead", fill = 1440), by = .(ID_SOC, P5_3)]
-trimdata[,tripnumber:=1:length(N_VIA),by=.(ID_SOC,P5_3)]
-trimdata[,daystrips:=max(tripnumber),by=.(ID_SOC,P5_3)]
-trimdata[,startday:=tripnumber==1,by=tripnumber]
-trimdata[,endday:=tripnumber==daystrips,by=.(tripnumber, daystrips)]
+setorder(trips_to_analyse, ID_SOC, P5_3, N_VIA)
+trips_to_analyse[,rowid:=1:nrow(trips_to_analyse)]
+trips_to_analyse[, starttime := tripendtime]
+trips_to_analyse[, endtime := shift(tripstarttime, type = "lead", fill = 1440), by = .(ID_SOC, P5_3)]
+trips_to_analyse[,tripnumber:=1:length(N_VIA),by=.(ID_SOC,P5_3)]
+trips_to_analyse[,daystrips:=max(tripnumber),by=.(ID_SOC,P5_3)]
+trips_to_analyse[,startday:=tripnumber==1,by=tripnumber]
+trips_to_analyse[,endday:=tripnumber==daystrips,by=.(tripnumber, daystrips)]
 
-paste0(nrow(subset(trimdata,endday==T)),' trips are the last trip of the day')
-paste0('Of those, ', nrow(subset(trimdata,endday==T&destination!='Home')),' are not to the home')
-paste0(nrow(subset(trimdata,startday==T&origin!='Home')),' of the first trips of the day do not start in the home')
-paste0(nrow(subset(trimdata,startday==T&origin!='Home'&destination=='Home')),' of those are to the home')
+paste0(nrow(subset(trips_to_analyse,endday==T)),' trips are the last trip of the day')
+paste0('Of those, ', nrow(subset(trips_to_analyse,endday==T&destination!='Home')),' are not to the home')
+paste0(nrow(subset(trips_to_analyse,startday==T&origin!='Home')),' of the first trips of the day do not start in the home')
+paste0(nrow(subset(trips_to_analyse,startday==T&origin!='Home'&destination=='Home')),' of those are to the home')
 
-trimdata[endtime<starttime, endtime:=endtime+1440]
-trimdata[, duration:=endtime-starttime]
-ggplot(trimdata) +
+trips_to_analyse[endtime<starttime, endtime:=endtime+1440]
+trips_to_analyse[, duration:=endtime-starttime]
+ggplot(trips_to_analyse) +
   geom_histogram(aes(x=duration/60,fill=factor(P5_3,labels=c('Weekday','Saturday'))),position='dodge') +
   facet_wrap(~destination, scales='free') +
   theme_bw() +
@@ -210,7 +210,7 @@ ggplot(trimdata) +
 }
 
 ## commerce #################################
-commerce = subset(trimdata,destination=='Commercial establishment, market, store, or shopping center')
+commerce = subset(trips_to_analyse,destination=='Commercial establishment, market, store, or shopping center')
 commerce[, timepoints := Map(function(start, end) seq(start, end, by = 1),starttime, endtime)]
 overlapdensity = commerce[,table(unlist(timepoints))]
 plot(overlapdensity)
@@ -231,7 +231,7 @@ sapply(sdcols, function(x) sapply(sdcols, function(y)
 ))
 
 ## Office #################################
-Office = subset(trimdata,destination=='Office')
+Office = subset(trips_to_analyse,destination=='Office')
 Office[, timepoints := Map(function(start, end) seq(start, end, by = 1),starttime, endtime)]
 overlapdensity = Office[,table(unlist(timepoints))]
 plot(overlapdensity)
@@ -277,9 +277,9 @@ destmap = c(`Transport hub`="Public transport hub or station",
             Other="Don’t know" )
 
 
-trimdata[,newdest:=names(destmap)[which(destmap==destination)],by=destination]
+trips_to_analyse[,newdest:=names(destmap)[which(destmap==destination)],by=destination]
 
-dayids = unique(trimdata$P5_3)
+dayids = unique(trips_to_analyse$P5_3)
 dayweights = c(5,2)/7
 
 get_overlap = function(locale){
@@ -329,8 +329,8 @@ for(i in 1:length(n_venues))
   cat(paste0(names(n_venues)[i],' & ',n_venues[i],' \\\\\n'))
 
 matlisttoplot <- matlisttosave <- list()
-for(x in names(n_venues)){ # unique(trimdata$newdest)
-  locale0 = subset(trimdata,newdest==x)
+for(x in names(n_venues)){ # unique(trips_to_analyse$newdest)
+  locale0 = subset(trips_to_analyse,newdest==x)
   localemats <- matsbyday <- list()
   for(z in destmap[names(destmap)==x]){
     locale = subset(locale0,destination==z)
@@ -383,7 +383,7 @@ purmap = c(work="Going to work",
             medical="Going to the doctor or receiving healthcare",        
             other="Other",             
             other="Attending a religious event")
-trimdata[,newpur:=names(purmap)[which(purmap==purpose)],by=purpose]
+trips_to_analyse[,newpur:=names(purmap)[which(purmap==purpose)],by=purpose]
 
 get_overlap_purpose <- function(locale){
   daymats = list()
@@ -406,8 +406,8 @@ get_overlap_purpose <- function(locale){
 }
 
 matlist=list()
-for(x in unique(trimdata$newdest)){
-  locale0 = subset(trimdata,newdest==x&newpur%in%c('study','work','recreation'))
+for(x in unique(trips_to_analyse$newdest)){
+  locale0 = subset(trips_to_analyse,newdest==x&newpur%in%c('study','work','recreation'))
   if(nrow(locale0)>0){
     localemats = list()
     for(z in destmap[names(destmap)==x]){
@@ -472,7 +472,7 @@ modemap = c(`01`='Automóvil',
 
 pt = c('02','05','06','08','10','11','12','13','15','18')
 
-trimdatapt = copy(trimdata)
+trimdatapt = copy(trips_to_analyse)
 trimdatapt[, starttime := clock_minutes(P5_9_1, P5_9_2)]
 trimdatapt[, endtime   := clock_minutes(P5_10_1, P5_10_2)]
 # trimdatapt[,starttime:=as.numeric(seconds(tohour(P5_9_1) + tominute(P5_9_2)))/60/60]
@@ -607,46 +607,6 @@ setnames(finalmat,c('Var1','Var2','V1'),c('Who','Whom','value'))
   theme_bw(base_size = 15) +
   theme(axis.text.x = element_text(angle=45, hjust=1)))
 ggsave(ptoverlap, filename='figures/ptoverlap.png', width=7)
-
-## time spent commuting ################
-
-summary(subset(trimdatapt, purpose=='Going to work'&P5_3==1)$duration)
-summary(subset(trimdatapt, purpose=='Going to work'&P5_3==2)$duration)
-nrow(subset(trimdatapt, purpose=='Going to work'&P5_3==1))
-nrow(subset(trimdatapt, purpose=='Going to work'&P5_3==2))
-
-summary(subset(trimdatapt, newpur=='work'&P5_3==1)$duration)
-summary(subset(trimdatapt, newpur=='work'&P5_3==2)$duration)
-length(subset(trimdatapt, newpur=='work'&P5_3==1)$duration)
-length(subset(trimdatapt, newpur=='work'&P5_3==2)$duration)
-
-# For example, in Mexico City, the average number of hours spent working in a weekday is 8.5 (IQR 6.8--10.5, N=74,696) whereas for Mexico as a whole it is 7.2 (IQR 5--9, N=42,414).
-# In Mexico City, the average number of hours spent working on a Saturday is 8.1 (IQR 5.9--10.3, N=37,916) whereas for Mexico as a whole (considering the whole weekend) it is 5.2 (IQR 4--7.5, N=28,306).
-# For example, in Mexico City, the average number of hours spent working in a weekday is 7.5 (IQR 6--9.5, N=1,239) whereas for Mexico as a whole it is 7.2 (IQR 5--9, N=42,414).
-# In Mexico City, the average number of hours spent working on a weekend is 5.9 (IQR 5--8, N=669) whereas for Mexico as a whole it is 5.2 (IQR 4--7.5, N=28,306).
-# The average time spent commuting on a weekday is 1.3 hours in Mexico City (IQR 0.4--2) compared to 0.8 (0.2--1) in Mexico as a whole.
-# The average time spent commuting on a weekend day is 0.9 hours in Mexico City (IQR 0.25--1.2) compared to 0.6 (0.2--0.75) in Mexico as a whole.
-
-## hh data ########################################
-
-paste0(length(unique(trimdata$ID_VIA)), ' trips from ',length(unique(trimdata$ID_SOC)), ' individuals')
-
-paste0(length(unique(trimdem$ID_SOC)), ' individuals from ',length(unique(trimdem$ID_HOG)), ' households')
-summary(trimdem[,.N,by=ID_HOG])
-
-sdcols = as.character(levels(popsizes$agegroup))
-trimdem[, c(sdcols) := lapply(sdcols, function(x) sum(agegroup==x)),by=ID_HOG]
-averageperhousehold = unique(trimdem[,.(.SD, ID_HOG), .SDcols = sdcols])[,lapply(.SD,mean)]
-
-hhstructure = trimdem[, lapply(.SD, mean), by=agegroup, .SDcols = sdcols]
-##!! need to remove diagonal
-mattoplot = setDT(reshape2::melt(hhstructure, id.vars='agegroup'))
-
-mattoplot[agegroup==variable, value:=value-1]
-ggplot(mattoplot) +
-  geom_tile(aes(x=factor(agegroup,levels=agelabels),y=factor(variable,levels=agelabels),fill=(value))) +
-  scale_fill_viridis_c() +
-  labs(x='Who',y='Whom')
 
 
 ## jarvis ##################
